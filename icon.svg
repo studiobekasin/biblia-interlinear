@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#7a2e2e"/>
+  <path d="M120 140c50-14 98-10 136 14v236c-38-24-86-28-136-14z" fill="#f6f1e7"/>
+  <path d="M392 140c-50-14-98-10-136 14v236c38-24 86-28 136-14z" fill="#efe3c8"/>
+  <text x="188" y="300" font-family="Times New Roman, serif" font-size="96" fill="#7a2e2e" text-anchor="middle">א</text>
+  <text x="324" y="296" font-family="Times New Roman, serif" font-size="92" fill="#7a2e2e" text-anchor="middle">α</text>
+</svg>

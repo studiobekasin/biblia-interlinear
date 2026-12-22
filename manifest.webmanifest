@@ -1,0 +1,14 @@
+{
+  "name": "Библия Верен · Интерлинеар",
+  "short_name": "Интерлинеар",
+  "description": "Интерлинеарен превод на Библията (Верен) с еврейски и гръцки оригинал дума по дума.",
+  "lang": "bg",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f1e7",
+  "theme_color": "#7a2e2e",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

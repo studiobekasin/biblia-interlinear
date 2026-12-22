@@ -298,7 +298,7 @@ async function go(b, c, v = null, push = true) {
   }
   $('#locBook').textContent = book.name;
   $('#locChap').textContent = book.chapters > 1 ? c : '';
-  document.title = `${book.name} ${c} · Библия Верен · Интерлинеар`;
+  document.title = `${book.name} ${c} · Интерактивна интерлинейна Библия`;
   const hash = `#/${b}/${c}${v != null ? '/' + v : ''}`;
   if (push && location.hash !== hash) history.pushState(null, '', hash);
   localStorage.setItem('veren-il:loc', JSON.stringify({ b, c }));

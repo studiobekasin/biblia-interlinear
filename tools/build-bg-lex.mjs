@@ -299,8 +299,10 @@ for (const f of (await readdir(LEX)).filter(f => f.endsWith('.json')).sort()) {
       else if (main.has(g)) { e.bg = main.get(g).bg; e.bq = 1; e.bi = 1; nInherit++; occManual += e.n || 0; }
       else { nNone++; occNone += e.n || 0; }
     }
-    const bd = derivationBg(e.d) || derivationPart(e.d);
-    if (bd) { e.bd = bd; nDer++; }
+    // "(Psalm 56:8 (H9 (…)))": the 9 is the Hebrew verse number, not a Strong's number
+    const d = (e.d || '').replace(/\(([1-3] )?[A-Z][a-z]+ \d+:\d+ \([HG]\d+ \([^()]*\)\)\)/g, '').replace(/\s+([,;])/g, '$1').replace(/;\s*,/g, ',');
+    const bd = derivationBg(d) || derivationPart(d);
+    if (bd) { e.bd = bd.replace(/[\s;,]+$/, '').replace(/\b([HG])0+(?=\d)/g, '$1'); nDer++; }
   }
   const out = JSON.stringify(lex);
   hash.update(out);

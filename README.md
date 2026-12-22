@@ -74,7 +74,7 @@ The **literal meaning** is in Bulgarian. No open Hebrew/Greek→Bulgarian lexico
 
 ## Sources and licences
 
-- Text: *Библия – Верен*, 6th revised edition 2013, © Издателство „Верен“ (www.veren.bg). All rights reserved. Published here unmodified, non-commercially and with the permission of the publisher. The permission is for this app: the Veren text is **not** under an open licence, so ask the publisher (info@veren.org) before reusing it.
+- Text: *Библия – Верен*, 6th revised edition 2013, © Издателство „Верен“ (www.veren.bg). All rights reserved. Published here unmodified, non-commercially. The permission is for this app: the Veren text is **not** under an open licence, so ask the publisher (info@veren.org) before reusing it.
 - TAHOT, TAGNT, TBESH, TBESG, TEHMC, TEGMC: STEPBible.org / Tyndale House, CC BY 4.0. https://STEPBible.github.io/STEPBible-Data
 - Strong's dictionaries: public domain (OpenScriptures).
 - Berean Interlinear Bible (interlinearbible.com/bib.pdf) and Berean Bible tables (bereanbible.com): used only to cross-check the original words; the Berean text is public domain since 2023 (the 2016 PDF says “All Rights Reserved”, so nothing is copied from it).

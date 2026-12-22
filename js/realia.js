@@ -74,10 +74,16 @@ const REF = /((?:[1-4] )?[А-Я][а-я]*\.?(?: [А-Я][а-я]*\.)?) (\d+):(\d+)(
 export function linkNote(text, esc) {
   let out = '', last = 0;
   for (const m of text.matchAll(REF)) {
-    const code = bookFromAbbr(m[1]);
-    if (!code) continue;
-    out += esc(text.slice(last, m.index)) + `<a class="ref-link" data-go="${esc(JSON.stringify({ b: code, c: +m[2], v: +m[3] }))}">${esc(m[0])}</a>`;
-    last = m.index + m[0].length;
+    let code = bookFromAbbr(m[1]), at = m.index;
+    if (!code) {                                                     // „В Рим. 9:4“: the first word is not part of the book
+      const cut = m[1].indexOf(' ') + 1;
+      code = cut && bookFromAbbr(m[1].slice(cut));
+      if (!code) continue;
+      at += cut;
+    }
+    const end = m.index + m[0].length;
+    out += esc(text.slice(last, at)) + `<a class="ref-link" data-go="${esc(JSON.stringify({ b: code, c: +m[2], v: +m[3] }))}">${esc(text.slice(at, end))}</a>`;
+    last = end;
   }
   return out + esc(text.slice(last));
 }

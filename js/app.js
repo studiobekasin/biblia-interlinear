@@ -4,6 +4,7 @@ import { linkifyRefs, parseJump, matchBooks } from './refs.js';
 import { createAnalysis } from './analysis.js';
 import { createGeo, placeFacts, CONF } from './geo.js';
 import { createRealia } from './realia.js';
+import { createHistory } from './history.js';
 import { drawObject } from './drawings.js';
 import { shareWord } from './share.js';
 import { personHtml, aloneHtml } from './people.js';
@@ -576,6 +577,9 @@ async function openOrig(vn, wi, si, opts = {}) {
   }
   html += `</section>`;
 
+  // what the word or custom meant to the people of the time
+  if (key) html += await history_.sectionHtml(key, (bi << 16) | (sc.c << 8) | vn, esc);
+
   // a name: who that is (family tree) and where that is (map)
   const refs = {
       short: r => `${books[r >>> 16].abbr || books[r >>> 16].name} ${(r >>> 8) & 255}:${r & 255}`, target: r => JSON.stringify({ b: books[r >>> 16].code, c: (r >>> 8) & 255, v: r & 255 }),
@@ -658,6 +662,7 @@ async function openStrong(key) {
   const html = (lex ? `<div class="pw-head"><span class="pw-orig ${he ? 'he' : 'gr'}" lang="${he ? 'he' : 'grc'}">${esc(lex.l || '')}</span></div>` : '') +
     `<div class="pw-sub"><span class="pw-lang">Речник</span>${lex?.x ? `<i>${esc(lex.x)}</i> · ` : ''}${esc(bareStrong(key))}</div>` +
     (lex ? `<section class="pw-sec"><h3>Директен превод</h3>${directHtml(lex)}${meaningHtml(lex)}</section>` : '') +
+    await history_.sectionHtml(key, null, esc) +
     `<section class="pw-sec"><h3>За ${he ? 'еврейската' : 'гръцката'} дума</h3>${lexDetailHtml(lex, key, { morph })}</section>` + (he && lex ? await gematriaHtml('', lex, key) : '');
   pushPop(html, { kind: 'lex' });
 }
@@ -899,6 +904,7 @@ function bind() {
 // ---------------------------------------------------------------- Анализи
 const geo = createGeo(getJSON);
 const realia = createRealia(getJSON);
+const history_ = createHistory(getJSON);
 const analysis = createAnalysis({
   geo, realia, drawObject,
   NO_BG, $, esc, getJSON, getText, getIL, getLex, wordObj, stripCant, cleanTr, cleanEn, bareStrong, lexKey,

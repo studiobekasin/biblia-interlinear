@@ -444,29 +444,31 @@ function linkStrongs(text) {
   return esc(text).replace(/\b([HG])(\d{1,4})\b/g, (m, l, n) => `<span class="strong-link" data-strong="${l}${n}">${m}</span>`);
 }
 
-function lexDetailHtml(lex, key, { morphCode, morph, lang } = {}) {
+// a rare word without a Bulgarian definition yet: how Veren renders it, said as such
+const NO_BG = lex => lex?.b?.length ? `<b>Във Верен е предадено като:</b> „${lex.b.slice(0, 4).map(x => esc(x[0])).join('“, „')}“. <small>Рядка дума – още няма отделно обяснение на български.</small>`
+  : '<small>Рядка дума – още няма обяснение на български. Вижте изходните речници по-долу.</small>';
+function lexDetailHtml(lex, key, { morphCode, morph, here } = {}) {
   if (!lex) return `<p class="pw-row">Няма речникова статия за ${esc(key)}.</p>`;
   const he = key[0] === 'H';
   const parts = [];
   parts.push(`<p class="pw-lit"><span class="lemma ${he ? 'he' : 'gr'}" lang="${he ? 'he' : 'grc'}">${esc(lex.l || '')}</span>` +
     `${lex.x ? ` · <i>${esc(lex.x)}</i>` : ''}${lex.pr ? ` <span style="color:var(--ink-3)">(${esc(lex.pr)})</span>` : ''}` +
     ` · <span class="strong-link" data-strong="${esc(numStrong(key))}">${esc(bareStrong(key))}</span></p>`);
-  // Bulgarian meaning (written from the Hebrew/Greek lexicon entry); English only where none exists yet
-  if (lex.bg) parts.push(`<p class="pw-row pw-bgdef"><b>Значение:</b> ${esc(lex.bg)}</p>`);
-  else if (lex.s) parts.push(`<p class="pw-row"><b>Значение <small>(англ.)</small>:</b> ${esc(lex.s)}</p>`);
-  else if (lex.g) parts.push(`<p class="pw-row"><b>Основно значение <small>(англ.)</small>:</b> ${esc(lex.g)}</p>`);
+  // Bulgarian meaning (written from the Hebrew/Greek lexicon entry). English stays in the source dictionaries below.
+  if (lex.bg) parts.push(`<p class="pw-row pw-bgdef"><b>${lex.bi ? 'Основно значение на думата' : 'Значение'}:</b> ${esc(lex.bg)}</p>`);
+  else parts.push(`<p class="pw-row">${NO_BG(lex)}</p>`);
   if (lex.bd) parts.push(`<p class="pw-row"><b>Произход:</b> ${linkStrongs(lex.bd)}</p>`);
-  else if (lex.d) parts.push(`<p class="pw-row"><b>Произход <small>(англ.)</small>:</b> ${linkStrongs(lex.d)}</p>`);
   if (morphCode) parts.push(`<div class="pw-gram"><b>Граматика:</b> ${esc(morphText(morphCode, morph))}</div>`);
   if (lex.b?.length) {
     parts.push(`<p class="pw-row" style="margin-bottom:2px"><b>Във Верен се превежда като:</b></p>` +
       `<div class="pw-gloss-list">${lex.b.map(([w, n]) => `<span>${esc(w)}<small>${n}</small></span>`).join('')}</div>`);
   }
   if (lex.n) parts.push(`<p class="pw-row">Среща се <b>${lex.n}</b> пъти в ${he ? 'Стария' : 'Новия'} завет.</p>`);
-  if (lex.m || lex.k || (lex.bg && lex.s)) {
+  if (lex.m || lex.k || lex.s || lex.g || lex.d || here) {
     parts.push(`<details class="pw-more"><summary>Изходни речници – Strong, BDB, Abbott-Smith (англ.)</summary>` +
-      (lex.bg && lex.s ? `<p class="pw-row"><b>Strong:</b> ${esc(lex.s)}</p>` : '') +
-      (lex.bd && lex.d ? `<p class="pw-row"><b>Derivation:</b> ${linkStrongs(lex.d)}</p>` : '') +
+      (here ? `<p class="pw-row"><b>В този стих:</b> ${esc(here)}</p>` : '') +
+      (lex.s || lex.g ? `<p class="pw-row"><b>Strong:</b> ${esc(lex.s || lex.g)}</p>` : '') +
+      (lex.d ? `<p class="pw-row"><b>Derivation:</b> ${linkStrongs(lex.d)}</p>` : '') +
       (lex.m ? `<div class="pw-meaning">${lex.m}</div>` : '') +
       (lex.k ? `<p class="pw-row"><b>KJV:</b> ${esc(lex.k)}</p>` : '') + `</details>`);
   }
@@ -484,7 +486,7 @@ function directHtml(lex) {
   const b = (lex?.b || []).slice(0, 3).map(x => x[0]);
   if (b.length) return `<div class="pw-direct">${esc(b.join(' · '))}</div>`;
   if (lex?.bg && /^(наставка|представка|определителен|членуване|свързваща|„и“|въпросителна|макеф)|– представка|– свързваща|– определителен/.test(lex.bg)) return `<div class="pw-direct" style="font-size:17px">${esc(shortBg(lex.bg))} <small>(${esc(lex.bg)})</small></div>`;
-  if (lex?.g) return `<div class="pw-direct" style="font-size:17px">— <small>(не се превежда отделно: ${esc(lex.bg || lex.g)})</small></div>`;
+  if (lex?.bg || lex?.g) return `<div class="pw-direct" style="font-size:17px">— <small>(не се превежда отделно${lex.bg ? ': ' + esc(lex.bg) : ''})</small></div>`;
   return '';
 }
 
@@ -543,11 +545,10 @@ async function openOrig(vn, wi, si, opts = {}) {
     html += `<div class="pw-phrase"><div class="pph-h"><b>Израз</b><span class="pph-o ${he ? 'he' : 'gr'}" lang="${he ? 'he' : 'grc'}" dir="${he ? 'rtl' : 'ltr'}">${words}</span></div>` +
       `<div class="pph-bg">${esc(P.bg)}</div><div class="pph-lit">букв. ${esc(P.lit)}${P.n > 1 ? ` · ${P.n} пъти в Библията` : ''}</div></div>`;
   }
-  html += `<div class="pw-en"><b>Буквално (англ.):</b> ${esc(cleanEn(o.en))}</div>`;
   if (he && o.segs.length > 1) {
     html += `<div class="pw-parts">${o.segs.map((s, i) => {
       const L = segLex[i];
-      const g = L?.b?.[0]?.[0] || shortBg(L?.bg) || L?.g || s.en;
+      const g = L?.b?.[0]?.[0] || shortBg(L?.bg);
       return `<button class="pw-part${i === si ? ' on' : ''}" data-seg="${i}"><span class="h" lang="he">${esc(stripCant(s.w))}</span>${esc(g || '')}</button>`;
     }).join('<span style="align-self:center;color:var(--ink-3)">+</span>')}</div>`;
   }
@@ -578,7 +579,7 @@ async function openOrig(vn, wi, si, opts = {}) {
   if (maybePlace) html += `<section class="pw-sec pw-place" id="pwPlace" hidden></section>`;
 
   // 2. literal meaning
-  html += `<section class="pw-sec"><h3>Буквално значение</h3>${nm?.meaning ? `<p class="pw-row pw-bgdef"><b>Значение на името:</b> „${esc(nm.meaning)}“</p>` : nm?.english ? `<p class="pw-row"><b>Значение на името <small>(англ.)</small>:</b> “${esc(nm.english)}”</p>` : ''}${lexDetailHtml(lex, lexKey(seg.st), { morphCode: seg.mo, morph, lang: o.lang })}</section>`;
+  html += `<section class="pw-sec"><h3>Буквално значение</h3>${nm?.meaning ? `<p class="pw-row pw-bgdef"><b>Значение на името:</b> „${esc(nm.meaning)}“</p>` : ''}${lexDetailHtml(lex, lexKey(seg.st), { morphCode: seg.mo, morph, here: cleanEn(o.en) })}</section>`;
   if (he) html += await gematriaHtml(o.segs.map(s => s.w).join(''), lex, key);
   // measures and money in today's units; the drawing of an object with building instructions
   const [units, obj] = key ? await Promise.all([realia.unitsFor(key, bi, sc.c, vn).catch(() => []), realia.objectFor(key, bi, sc.c, vn).catch(() => null)]) : [[], null];
@@ -599,7 +600,7 @@ async function openOrig(vn, wi, si, opts = {}) {
     ref: `${bookBy[sc.b]?.name || sc.b} ${sc.c}:${vn}`, file: `${sc.b}-${sc.c}-${vn}`,
     bg: opts.bgWord || bgHere.join(' '), orig: he ? o.segs.map(x => stripCant(x.w)).join('') : o.w, he, lang: langLabel,
     tr: cleanTr(o.tr), strong: bareStrong(seg.st) || '', direct: (lex?.b || []).slice(0, 3).map(x => x[0]),
-    literal: lex?.bg || cleanEn(o.en), morph: seg.mo ? morphText(seg.mo, morph) : '', lemma: lex?.l || '', translit: lex?.x || '',
+    literal: lex?.bg || '', morph: seg.mo ? morphText(seg.mo, morph) : '', lemma: lex?.l || '', translit: lex?.x || '',
     phrase: ph0 || null, verse: verseStr, units: units.map(u => realia.oneLine(u).replace(/<[^>]+>/g, '')),
   };
   showPop(html, anchor, { kind: opts.ti != null ? 'bg' : 'orig', v: vn, wi, si, ti: opts.ti, bgWord: opts.bgWord, scope: sc });
@@ -888,7 +889,7 @@ const geo = createGeo(getJSON);
 const realia = createRealia(getJSON);
 const analysis = createAnalysis({
   geo, realia, drawObject,
-  $, esc, getJSON, getText, getIL, getLex, wordObj, stripCant, cleanTr, cleanEn, bareStrong, lexKey,
+  NO_BG, $, esc, getJSON, getText, getIL, getLex, wordObj, stripCant, cleanTr, cleanEn, bareStrong, lexKey,
   renderTextWithWords, verseText, openBg, openOrig, closePop, go, directHtml, linkStrongs, tokenize,
   books: () => books,
   here: () => { const el = $('.verse.target') || $$('.verse').find(x => x.getBoundingClientRect().bottom > 70); return { b: cur.b, c: cur.c, v: el ? +el.dataset.v : 1 }; },

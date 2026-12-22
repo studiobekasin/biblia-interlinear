@@ -11,7 +11,7 @@ const PAGE = 30;             // entries per "show more"
 const NS = 'http://www.w3.org/2000/svg';
 
 export function createAnalysis(api) {
-  const { $, esc, getJSON, getText, getIL, getLex, wordObj, stripCant, cleanTr, cleanEn, bareStrong,
+  const { NO_BG, $, esc, getJSON, getText, getIL, getLex, wordObj, stripCant, cleanTr, cleanEn, bareStrong,
     renderTextWithWords, verseText, openBg, openOrig, closePop, go, directHtml, lexKey, tokenize } = api;
   const panel = $('#ana'), body = $('#anaBody'), backdrop = $('#anaBackdrop');
   const state = { mode: 'word', word: null, verse: null, filter: null, lists: {}, conc: { q: '', exact: false, off: new Set(), topic: null, tes: '' } };
@@ -278,7 +278,7 @@ export function createAnalysis(api) {
         <div class="al-meta"><span class="pw-lang">${he ? 'еврейски / арамейски' : 'гръцки'}</span><i>${esc(lex?.x || lex?.xs || '')}</i> · <span class="strong-link" data-strong="${esc(k)}">${esc(bareStrong(k))}</span></div>
         <div class="al-cols">
           <div><h3>Директен превод</h3>${directHtml(lex)}</div>
-          <div><h3>Буквално значение</h3><p class="al-def">${esc(lex?.bg || lex?.s || lex?.g || '')}${!lex?.bg && (lex?.s || lex?.g) ? ' <small>(англ.)</small>' : ''}</p>${lex?.bd || lex?.d ? `<p class="al-der"><b>Произход:</b> ${api.linkStrongs(lex.bd || lex.d)}</p>` : ''}</div>
+          <div><h3>Буквално значение</h3><p class="al-def">${lex?.bg ? esc(lex.bg) : lex ? NO_BG(lex) : ''}</p>${lex?.bd ? `<p class="al-der"><b>Произход:</b> ${api.linkStrongs(lex.bd)}</p>` : ''}</div>
         </div>
       </section>
       ${parHtml}

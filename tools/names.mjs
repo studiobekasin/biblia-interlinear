@@ -19,6 +19,8 @@ export async function buildNames({ APP, lex, books, places, tree, treeKeep, tPeo
   const conc = {};
   for (const f of await readdir(join(APP, 'data/conc'))) Object.assign(conc, JSON.parse(await readFile(join(APP, 'data/conc', f), 'utf8')));
   const meaning = new Map((await readFile(new URL('./name-meanings.tsv', import.meta.url), 'utf8')).split(/\r?\n/).filter(l => l && l[0] !== '#').map(l => l.split('|')));
+  // glosses of the rarer names, by their wording in the English lexicon; "-" = nothing useful
+  const gloss = new Map((await readFile(new URL('./name-glosses.tsv', import.meta.url), 'utf8')).split(/\r?\n/).filter(l => l && l[0] !== '#').map(l => l.split('|')));
   for (const k of meaning.keys()) if (!Object.keys(lex).some(x => base(x) === k)) problems.push(`name meaning for an unknown word: ${k}`);
   const versesOf = k => { let a = 0; return [...new Set((conc[k] || []).map(d => Math.floor((a += d) / 256)))]; };
   const spell = k => { const e = lex[k]; const eq = /§\s*([^<="]*?)\s*=/.exec(e.m || '')?.[1] || ''; return [...(e.g || '').replace(/\([^)]*\)/g, '').split(/[,;:/]|\bor\b/), ...eq.split(/,|\bor\b/)].map(s => s.trim()).filter(s => norm(s).length > 1); };
@@ -130,7 +132,8 @@ export async function buildNames({ APP, lex, books, places, tree, treeKeep, tPeo
     const from = [k, heb].filter(Boolean);
     const bg = from.map(x => meaning.get(base(x))).find(Boolean);
     const en = from.map(x => /§[^=<]*=\s*"([^"<]{2,80})"/.exec(lex[x]?.m || '')?.[1]).find(Boolean);
-    if (bg) o.m = bg; else if (en) o.e = en;
+    const enBg = en && gloss.get(en.trim());
+    if (bg) o.m = bg; else if (enBg) { if (enBg !== '-') o.m = enBg; } else if (en) { o.e = en; problems.push(`name gloss not translated: ${en}`); }
     if (o.m) stat.meanings++;
     if (o.x) stat.alone = (stat.alone || 0) + 1;
     if (o.p != null) o.g ? stat.descendants = (stat.descendants || 0) + 1 : stat.people++; else if (o.pv) stat.peopleByVerse++;

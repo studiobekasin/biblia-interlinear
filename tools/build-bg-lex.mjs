@@ -3,6 +3,9 @@
 //         or, for proper names, generated from the name type + Veren's own spelling of the name.
 //   bd  – Bulgarian derivation, set only when the English derivation translates completely
 //         by the phrase table below (otherwise the English one stays).
+//         or in part: clauses that do not translate are left out, down to the bare related words.
+//   bi  – 1 when bg is the main meaning of the word, taken from another sense of it.
+// KEY* in the .tsv files covers every sense of a dictionary word that has no line of its own.
 // Nothing here touches the Veren text.
 import { readFile, writeFile, readdir } from 'node:fs/promises';
 import { resolve, dirname, join } from 'node:path';
@@ -26,6 +29,20 @@ for (const f of (await readdir(SRC)).filter(f => f.endsWith('.tsv')).sort()) {
 
 // ---- derivation phrases (longest first; Strong's numbers and Hebrew/Greek in brackets stay)
 const PHR = [
+  ['and the middle voice of', 'и медиалния залог на'],
+  ['and the plural of', 'и множественото число на'],
+  ['with the article interposed', 'с член между тях'],
+  ['from the plural of', 'от множественото число на'],
+  ['feminine plural from', 'женски род, мн. ч., от'],
+  ['used only as denominative from', 'само като отименно от'],
+  ['also as denominative from', 'също като отименно от'],
+  ['ordinal from', 'редно числително от'],
+  ['a variation for', 'вариант на'],
+  ['akin to', 'сродно на'],
+  ['dual of', 'двойствено число на'],
+  ['dual from', 'двойствено число от'],
+  ['or prolonged', 'или удължено'],
+  ['corrected to', 'поправено на'],
   ['feminine passive participle of', 'страдателно причастие (ж. р.) на'],
   ['neuter of a presumed derivative of', 'среден род на предполагаема производна на'],
   ['from an unused root of uncertain meaning', 'от неизползван корен с неясно значение'],
@@ -163,6 +180,24 @@ function derivationBg(d) {
   return t;
 }
 
+// What is left of a derivation when the untranslated clauses and English glosses are dropped
+const splitTop = (t, ch) => { const out = ['']; let n = 0; for (const c of t) { if (c === '(') n++; if (c === ')') n--; if (c === ch && n <= 0) out.push(''); else out[out.length - 1] += c; } return out; };
+function derivationPart(d) {
+  if (!d) return null;
+  const noGloss = d.replace(/\((?![^()]*[HG]\d)[^()]*[A-Za-z]{2,}[^()]*\)/g, '');
+  const cut = c => c.replace(/\b(?:in the sense of|meaning|i\.e\.|properly|used|both|in distinction from|not)\b.*$/, '').replace(/[\s,(]+$/, '');
+  const ok = [];
+  for (const c of splitTop(noGloss, ';')) {
+    const t = derivationBg(c.trim()) || derivationBg(cut(c).trim());
+    const bal = t && t.split('(').length === t.split(')').length;
+    const s = bal ? t.replace(/(?:[\s,;.]+|\s(?:и|или|от|на))+$/, '').trim() : '';
+    if (s && !/^(?:и|или|от|на|също|вероятно|може би)$/.test(s)) ok.push(s);
+  }
+  if (ok.some(s => /[HG]\d|корен|първич|произход/.test(s))) return ok.join('; ');
+  const refs = [...new Set(d.replace(/in distinction from.*$/, '').match(/[HG]\d+[A-Za-z]?\s*\([\u0370-\u05ff\u1f00-\u1fff\s\-־]+\)/g) || [])];
+  return refs.length ? 'свързано с ' + refs.join(', ') : null;
+}
+
 // ---- proper names
 const NAME_TYPES = {
   'N-M-P': 'мъжко име', 'N-F-P': 'женско име', 'N--P': 'лично име',
@@ -232,15 +267,24 @@ function nameBg(e, key, siblings) {
 const cap = s => s[0].toUpperCase() + s.slice(1);
 
 // ---- merge
+let nGroup = 0, nInherit = 0, nWord = 0, nNone = 0, occNone = 0;
 let nManual = 0, nName = 0, nDer = 0, nAll = 0, occManual = 0, occAll = 0;
 const used = new Set();
+// H6485G, H6485H … are senses of one word; H0853A and H0853B are different words with one number
+const groupOf = k => { const m = /^([HG]\d+)([A-Za-z]?)\+?$/.exec(k); return m ? m[1] + (/[A-F]/.test(m[2]) ? m[2] : '') : k; };
 const hash = createHash('sha1');
 for (const f of (await readdir(LEX)).filter(f => f.endsWith('.json')).sort()) {
   const file = join(LEX, f);
   const lex = JSON.parse(await readFile(file, 'utf8'));
+  // the main meaning of each dictionary word, for its senses that have no line of their own
+  const main = new Map();
+  for (const [key, e] of Object.entries(lex)) {
+    const g = groupOf(key), m = manual.get(key);
+    if (m && !/^N:/.test(e.p || '') && (e.n || 0) >= (main.get(g)?.n ?? 0)) main.set(g, { n: e.n || 0, bg: m });
+  }
   for (const [key, e] of Object.entries(lex)) {
     if (!e || typeof e !== 'object') continue;
-    delete e.bg; delete e.bd; delete e.bq;
+    delete e.bi; delete e.bg; delete e.bd; delete e.bq;
     nAll++; occAll += e.n || 0;
     const man = manual.get(key);
     if (man) { e.bg = man; e.bq = 1; nManual++; occManual += e.n || 0; used.add(key); }
@@ -248,8 +292,14 @@ for (const f of (await readdir(LEX)).filter(f => f.endsWith('.json')).sort()) {
       const bs = key.replace(/[A-Za-z]$/, '');
       e.bg = nameBg(e, key, Object.entries(lex).filter(([k]) => k !== key && k.replace(/[A-Za-z]$/, '') === bs).map(([, x]) => x));
       nName++;
+    } else {
+      const g = groupOf(key), all = manual.get(g + '*');
+      nWord++;
+      if (all) { e.bg = all; e.bq = 1; nGroup++; occManual += e.n || 0; used.add(g + '*'); }
+      else if (main.has(g)) { e.bg = main.get(g).bg; e.bq = 1; e.bi = 1; nInherit++; occManual += e.n || 0; }
+      else { nNone++; occNone += e.n || 0; }
     }
-    const bd = derivationBg(e.d);
+    const bd = derivationBg(e.d) || derivationPart(e.d);
     if (bd) { e.bd = bd; nDer++; }
   }
   const out = JSON.stringify(lex);
@@ -266,6 +316,6 @@ const ver = 'build-' + createHash('sha1').update(sw.match(/const VERSION = '([^'
 await writeFile(swFile, sw.replace(/const VERSION = '[^']+'/, `const VERSION = '${ver}'`));
 
 console.log({
-  entries: nAll, manualBg: nManual, nameBg: nName, derivationBg: nDer,
+  entries: nAll, manualBg: nManual, byWord: nGroup, fromMainSense: nInherit, noBg: nNone, noBgInText: occNone, nameBg: nName, derivationBg: nDer,
   manualShareOfWordsInText: (100 * occManual / occAll).toFixed(1) + '%', sw: ver,
 });

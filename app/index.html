@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Библия Верен · Интерлинеар</title>
+  <meta name="description" content="Интерлинеарен превод на Библията (Верен) с еврейски и гръцки оригинал дума по дума.">
+  <meta name="theme-color" content="#f6f1e7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16181d" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="preload" href="data/veren/index.json" as="fetch" crossorigin>
+</head>
+<body>
+  <a class="skip" href="#reader">Към текста</a>
+
+  <header class="bar" id="bar">
+    <button class="btn icon" id="btnNav" aria-label="Книги и глави" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM13 4h5.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H13z"/></svg>
+    </button>
+    <button class="loc" id="btnLoc" aria-haspopup="dialog">
+      <span id="locBook">…</span> <span id="locChap"></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>
+    </button>
+    <div class="bar-spacer"></div>
+    <button class="btn icon" id="btnPrev" aria-label="Предишна глава">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+    </button>
+    <button class="btn icon" id="btnNext" aria-label="Следваща глава">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+    <button class="btn toggle ana-open-btn" id="btnAna" title="Анализи: къде още се среща думата / стихът">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19c2.5-8 5.5-12 9-12s6.5 4 9 12"/><path d="M7 19c1.5-4.5 3-6.5 5-6.5s3.5 2 5 6.5"/></svg><span class="t-full">Анализи</span>
+    </button>
+    <button class="btn icon toggle" id="btnCols" aria-pressed="false" aria-label="Две колони" title="Две колони, като в печатна Библия">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6M4 9h6M4 13h6M4 17h6M14 5h6M14 9h6M14 13h6M14 17h6"/></svg>
+    </button>
+    <button class="btn toggle" id="btnIL" aria-pressed="false" title="Покажи оригинала под всеки стих">
+      <span class="t-full">Интерлинеар</span><span class="t-short">א/α</span>
+    </button>
+    <button class="btn icon" id="btnSettings" aria-label="Настройки" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+    </button>
+  </header>
+
+  <main id="reader" class="reader" tabindex="-1" aria-live="polite">
+    <div class="loading">Зареждане…</div>
+  </main>
+
+  <nav class="pager" aria-label="Навигация по глави">
+    <button class="btn" id="btnPrev2">‹ Предишна</button>
+    <button class="btn" id="btnNext2">Следваща ›</button>
+  </nav>
+
+  <footer class="credits">
+    <p>Текст: <cite>Библия – Верен</cite>, шесто ревизирано издание 2013, © Издателство „Верен“ (www.veren.bg). Текстът се показва непроменен, с разрешение на издателството.</p>
+    <details class="sources"><summary>Източници</summary>
+      <ul>
+        <li><b>Текст:</b> <cite>Библия – Верен</cite>, 6-о ревизирано издание 2013, © Издателство „Верен“ – показва се непроменен.</li>
+        <li><b>Еврейски и гръцки текст, морфология, лексикони:</b> <a href="https://github.com/STEPBible/STEPBible-Data" target="_blank" rel="noopener">STEPBible / Tyndale House, Кеймбридж</a> – TAHOT (Ленинградски кодекс по WLC), TAGNT (Nestle-Aland + Textus Receptus), TBESH, TBESG (с речника на Абът-Смит) – CC BY 4.0.</li>
+        <li><b>Речник на Стронг:</b> <a href="https://github.com/openscriptures/strongs" target="_blank" rel="noopener">OpenScriptures</a> – обществено достояние.</li>
+        <li><b>Проверка на еврейския и гръцкия текст:</b> <a href="https://interlinearbible.com/" target="_blank" rel="noopener">Berean Interlinear Bible</a> и таблиците на <a href="https://bereanbible.com/" target="_blank" rel="noopener">Berean Bible</a> (Bible Hub) – обществено достояние от 2023 г.; сравнени дума по дума (съвпадение 98 %).</li>
+        <li><b>Препратки между стихове („дъгата“ в Анализи):</b> бележките на самия Верен (и обратно – кои стихове сочат към даден стих).</li>
+        <li><b>Морфологични кодове:</b> STEPBible TEHMC / TEGMC (обяснения на еврейските и гръцките граматични форми) – CC BY 4.0.</li>
+        <li><b>Библейски места, отъждествяване и сигурност:</b> <a href="https://www.openbible.info/geo/" target="_blank" rel="noopener">OpenBible.info Bible Geocoding</a> – CC BY 4.0.</li>
+        <li><b>Кой е бил къде (хора, събития):</b> <a href="https://github.com/robertrouse/theographic-bible-metadata" target="_blank" rel="noopener">Theographic Bible Metadata</a> – CC BY-SA 4.0.</li>
+        <li><b>Карта (брегове, държави, езера, реки):</b> <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a> – обществено достояние.</li>
+        <li><b>Мерки и пари днес:</b> общоприетите в библеистиката приблизителни стойности (напр. Anchor Bible Dictionary, „Weights and Measures“); надница: минимална заплата 620,20 € (ПМС № 243/2025) и средна брутна заплата ≈ 1444 € (НСИ, II тримесечие на 2026 г.).</li>
+        <li><b>Снимки на монети и тежести:</b> Wikimedia Commons – Национална библиотека на Франция (обществено достояние), Метрополитън музей (CC0), Египетски музей – Торино (CC0), Portable Antiquities Scheme (CC BY 2.0), Moose1983 (CC BY 4.0), Chamberi / Музей „Израел“ (CC BY-SA 3.0), Osama Shukir Muhammed Amin / Британски музей (CC BY-SA 4.0), Jack1956 (обществено достояние). Авторът е посочен под всяка снимка.</li>
+        <li><b>Чертежите</b> са начертани тук по мерките от текста; това, което текстът не казва, е с пунктир.</li>
+        <li><b>За сверка (не са копирани):</b> scripture4all.org (интерлинеар), glosbe.com и linguee (речници), knowingthebible.net, about-jesus.org, interactivebibleatlas.xyz (карти), „Библейски конкорданс“ (изд. „Нов човек“).</li>
+        <li><b>Български значения, изрази, теми, имена:</b> преведени от еврейски/гръцки направо на български (английските речници служат само за справка); съпоставката с Верен е изчислена автоматично и може на места да е неточна.</li>
+      </ul>
+    </details>
+  </footer>
+
+  <!-- Navigator -->
+  <div class="sheet-backdrop" id="navBackdrop" hidden></div>
+  <section class="panel nav-panel" id="navPanel" role="dialog" aria-modal="true" aria-labelledby="navTitle" hidden>
+    <div class="panel-head">
+      <h2 id="navTitle">Книги</h2>
+      <button class="btn icon" data-close aria-label="Затвори"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <form class="jump" id="jumpForm" autocomplete="off">
+      <input id="jumpInput" type="search" placeholder="Търси книга или препратка, напр. Йн. 3:16" aria-label="Книга или препратка" enterkeyhint="go">
+    </form>
+    <div class="tabs" role="tablist">
+      <button role="tab" class="tab" id="tabOT" aria-selected="true">Стар завет</button>
+      <button role="tab" class="tab" id="tabNT" aria-selected="false">Нов завет</button>
+    </div>
+    <div class="nav-body">
+      <ul class="book-grid" id="bookGrid"></ul>
+      <div class="chap-wrap" id="chapWrap" hidden>
+        <button class="btn back" id="chapBack">‹ Книги</button>
+        <h3 id="chapTitle"></h3>
+        <ul class="chap-grid" id="chapGrid"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Settings -->
+  <section class="panel settings-panel" id="setPanel" role="dialog" aria-modal="true" aria-labelledby="setTitle" hidden>
+    <div class="panel-head">
+      <h2 id="setTitle">Настройки</h2>
+      <button class="btn icon" data-close aria-label="Затвори"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="set-body">
+      <fieldset>
+        <legend>Тема</legend>
+        <div class="seg" role="radiogroup">
+          <label><input type="radio" name="theme" value="auto"> Авто</label>
+          <label><input type="radio" name="theme" value="light"> Светла</label>
+          <label><input type="radio" name="theme" value="sepia"> Сепия</label>
+          <label><input type="radio" name="theme" value="dark"> Тъмна</label>
+          <label title="Изцяло черен фон – за OLED/AMOLED екрани"><input type="radio" name="theme" value="oled"> OLED</label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Подредба на текста</legend>
+        <div class="seg" role="radiogroup">
+          <label><input type="radio" name="layout" value="one"> Една колона</label>
+          <label><input type="radio" name="layout" value="two"> Две колони</label>
+        </div>
+        <p class="set-note">Две колони – като в печатна Библия. На тесен екран (телефон) текстът остава в една колона.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Размер на текста</legend>
+        <input type="range" id="fontSize" min="15" max="26" step="1" aria-label="Размер на текста">
+      </fieldset>
+      <fieldset>
+        <legend>Интерлинеарни редове</legend>
+        <label class="chk"><input type="checkbox" data-opt="ilTr"> Транслитерация</label>
+        <label class="chk"><input type="checkbox" data-opt="ilBg"> Български (Верен)</label>
+        <label class="chk"><input type="checkbox" data-opt="ilEn"> Английски буквален превод</label>
+        <label class="chk"><input type="checkbox" data-opt="ilSt"> Номер на Стронг</label>
+      </fieldset>
+      <fieldset>
+        <legend>Текст</legend>
+        <label class="chk"><input type="checkbox" data-opt="notes"> Обяснителни бележки (*)</label>
+        <label class="chk"><input type="checkbox" data-opt="xrefs"> Препратки под стиха</label>
+        <label class="chk"><input type="checkbox" data-opt="par"> Паралелни пасажи</label>
+        <label class="chk"><input type="checkbox" data-opt="added"> Подчертай думите без съответствие в оригинала</label>
+        <label class="chk"><input type="checkbox" data-opt="motion"> Анимации (дъгата, пътуванията по картата)</label>
+      </fieldset>
+      <p class="hint">Докоснете дума, за да видите оригиналната еврейска или гръцка дума, директния ѝ превод и буквалното ѝ значение. Със стрелките ← → се минава към съседната дума.<br><br><b>Анализи:</b> бутонът „Анализ“ в прозореца на думата показва всички места, където стои същата еврейска/гръцка дума. Докоснете номера на стих, за да видите къде другаде е споменат. Под картината – съответната дума в другия завет (Стар ↔ Нов).<br><br><b>Предмети:</b> мерките и парите (лакът, сикъл, динарий…) в днешни мерки и евро; снимки на истински монети; чертежи на ковчега, скинията, храма и др. Докоснете мярка или пари в текста – прозорецът показва колко е днес.<br><br><b>Сподели:</b> бутонът „Сподели като картинка“ прави изображение с обяснението на думата.<br><br><b>Изрази:</b> някои думи заедно значат друго, отколкото поотделно (напр. „вдигна очи“ = погледна, „пламна носът“ = разгневи се). В интерлинеара те са подчертани с точки, а прозорецът на думата показва значението на целия израз.</p>
+    </div>
+  </section>
+
+  <!-- Word / reference popover -->
+  <div class="pop-backdrop" id="popBackdrop" hidden></div>
+  <section class="pop" id="pop" role="dialog" aria-modal="false" aria-labelledby="popTitle" hidden>
+    <div class="pop-grip" aria-hidden="true"></div>
+    <div class="pop-tools">
+      <button class="btn icon sm" id="popPrev" aria-label="Предишна дума"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <button class="btn icon sm" id="popNext" aria-label="Следваща дума"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="btn icon sm" id="popBack" aria-label="Назад" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+      <div class="bar-spacer"></div>
+      <button class="btn icon sm" id="popClose" aria-label="Затвори"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="pop-body" id="popBody"></div>
+  </section>
+
+  <!-- Анализи -->
+  <div class="ana-backdrop" id="anaBackdrop" hidden></div>
+  <section class="ana" id="ana" role="dialog" aria-modal="true" aria-labelledby="anaTitle" hidden>
+    <header class="ana-head">
+      <h2 id="anaTitle">Анализи</h2>
+      <div class="tabs ana-tabs" role="tablist">
+        <button role="tab" class="tab" id="anaTabWord" aria-selected="true">Дума</button>
+        <button role="tab" class="tab" id="anaTabVerse" aria-selected="false">Стих</button>
+        <button role="tab" class="tab" id="anaTabConc" aria-selected="false">Конкорданс</button>
+        <button role="tab" class="tab" id="anaTabTop" aria-selected="false">Най-често</button>
+        <button role="tab" class="tab" id="anaTabMap" aria-selected="false">Карта</button>
+        <button role="tab" class="tab" id="anaTabTree" aria-selected="false">Родословие</button>
+        <button role="tab" class="tab" id="anaTabRealia" aria-selected="false">Предмети</button>
+      </div>
+      <button class="btn icon" id="anaClose" aria-label="Затвори"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="ana-body" id="anaBody"></div>
+  </section>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

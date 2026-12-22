@@ -1,0 +1,4 @@
+tools/src/
+tools/.extract-report.json
+node_modules/
+*.epub

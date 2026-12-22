@@ -1,0 +1,31 @@
+{
+  "name": "veren-interlinear",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Responsive interlinear web app for the Bulgarian Veren Bible (Hebrew/Greek word by word).",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "fetch-sources": "node tools/fetch-sources.mjs",
+    "extract": "node tools/extract-veren.mjs",
+    "interlinear": "node --max-old-space-size=6000 tools/build-interlinear.mjs tools/src",
+    "bg-lex": "node tools/build-bg-lex.mjs",
+    "parallels": "node tools/build-parallels.mjs",
+    "phrases": "node tools/build-phrases.mjs",
+    "xrefs": "node tools/build-xrefs.mjs",
+    "build": "npm run extract && npm run interlinear && npm run bg-lex && npm run parallels && npm run phrases && npm run xrefs && npm run concordance && npm run top && npm run geo && npm run realia && npm run check",
+    "check": "node tools/check-data.mjs",
+    "start": "node tools/launch.mjs",
+    "serve": "node tools/serve.mjs",
+    "start:lan": "node tools/serve.mjs --host 0.0.0.0",
+    "concordance": "node tools/build-concordance-bg.mjs",
+    "top": "node tools/build-top.mjs",
+    "geo": "node --max-old-space-size=6000 tools/build-geo.mjs",
+    "check-berean": "node tools/check-berean.mjs",
+    "check-alignment": "node tools/check-alignment.mjs",
+    "realia": "node tools/build-realia.mjs",
+    "realia-img": "node tools/fetch-realia-img.mjs"
+  }
+}

@@ -286,14 +286,14 @@ for (const f of (await readdir(LEX)).filter(f => f.endsWith('.json')).sort()) {
     if (!e || typeof e !== 'object') continue;
     delete e.bi; delete e.bg; delete e.bd; delete e.bq;
     nAll++; occAll += e.n || 0;
-    const man = manual.get(key);
+    const man = manual.get(key.trim());                       // two source keys end in a space
     if (man) { e.bg = man; e.bq = 1; nManual++; occManual += e.n || 0; used.add(key); }
     else if (/^N:/.test(e.p || '')) {
       const bs = key.replace(/[A-Za-z]$/, '');
       e.bg = nameBg(e, key, Object.entries(lex).filter(([k]) => k !== key && k.replace(/[A-Za-z]$/, '') === bs).map(([, x]) => x));
       nName++;
     } else {
-      const g = groupOf(key), all = manual.get(g + '*');
+      const g = groupOf(key.trim()), all = manual.get(g + '*');
       nWord++;
       if (all) { e.bg = all; e.bq = 1; nGroup++; occManual += e.n || 0; used.add(g + '*'); }
       else if (main.has(g)) { e.bg = main.get(g).bg; e.bq = 1; e.bi = 1; nInherit++; occManual += e.n || 0; }

@@ -1,10 +1,10 @@
 // Service worker: app shell is network-first (offline fallback to cache);
 // Bible data (text, interlinear, lexicon) is cached on first use (cache-first),
 // so chapters already read open instantly and work offline.
-const VERSION = 'build-a29de10b06'; // replaced by tools/build-interlinear.mjs on every build
+const VERSION = 'build-a37282bdcf'; // replaced by tools/build-interlinear.mjs on every build
 const SHELL = `shell-${VERSION}`;
 const DATA = `data-${VERSION}`;
-const SHELL_FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/tokenize.js', 'js/refs.js', 'js/analysis.js', 'js/geo.js', 'js/routes.js', 'js/tree.js', 'js/treegraph.js', 'js/people.js', 'js/gematria.js', 'js/realia.js', 'js/drawings.js', 'js/share.js',
+const SHELL_FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/tokenize.js', 'js/refs.js', 'js/analysis.js', 'js/geo.js', 'js/routes.js', 'js/tree.js', 'js/treegraph.js', 'js/people.js', 'js/gematria.js', 'js/realia.js', 'js/history.js', 'js/drawings.js', 'js/share.js',
   'manifest.webmanifest', 'icon.svg', 'data/veren/index.json', 'data/morph.json'];
 
 self.addEventListener('install', e => {
@@ -18,7 +18,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  const isData = /\/data\/(veren|il|lex|conc|xref|bgc|geo|img)\/|\/data\/(topics|top|realia)\.json$/.test(url.pathname);
+  const isData = /\/data\/(veren|il|lex|conc|xref|bgc|geo|img)\/|\/data\/(topics|top|realia|history)\.json$/.test(url.pathname);
   if (isData) {
     e.respondWith(caches.open(DATA).then(async c => {
       const hit = await c.match(e.request);

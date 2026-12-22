@@ -15,7 +15,7 @@
     "parallels": "node tools/build-parallels.mjs",
     "phrases": "node tools/build-phrases.mjs",
     "xrefs": "node tools/build-xrefs.mjs",
-    "build": "npm run extract && npm run interlinear && npm run bg-lex && npm run parallels && npm run phrases && npm run xrefs && npm run concordance && npm run top && npm run geo && npm run realia && npm run check",
+    "build": "npm run extract && npm run interlinear && npm run bg-lex && npm run parallels && npm run phrases && npm run xrefs && npm run concordance && npm run top && npm run geo && npm run realia && npm run history && npm run check",
     "check": "node tools/check-data.mjs",
     "start": "node tools/launch.mjs",
     "serve": "node tools/serve.mjs",
@@ -26,6 +26,7 @@
     "check-berean": "node tools/check-berean.mjs",
     "check-alignment": "node tools/check-alignment.mjs",
     "realia": "node tools/build-realia.mjs",
+    "history": "node tools/build-history.mjs",
     "realia-img": "node tools/fetch-realia-img.mjs"
   }
 }

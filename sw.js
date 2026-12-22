@@ -1,7 +1,7 @@
 // Service worker: app shell is network-first (offline fallback to cache);
 // Bible data (text, interlinear, lexicon) is cached on first use (cache-first),
 // so chapters already read open instantly and work offline.
-const VERSION = 'build-2be44a315f'; // replaced by tools/build-interlinear.mjs on every build
+const VERSION = 'build-80d3613dd2'; // replaced by tools/build-interlinear.mjs on every build
 const SHELL = `shell-${VERSION}`;
 const DATA = `data-${VERSION}`;
 const SHELL_FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/tokenize.js', 'js/refs.js', 'js/analysis.js', 'js/geo.js', 'js/routes.js', 'js/tree.js', 'js/treegraph.js', 'js/people.js', 'js/gematria.js', 'js/realia.js', 'js/drawings.js', 'js/share.js',

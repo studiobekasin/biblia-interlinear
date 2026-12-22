@@ -447,16 +447,25 @@ function linkStrongs(text) {
 // a rare word without a Bulgarian definition yet: how Veren renders it, said as such
 const NO_BG = lex => lex?.b?.length ? `<b>Във Верен е предадено като:</b> „${lex.b.slice(0, 4).map(x => esc(x[0])).join('“, „')}“. <small>Рядка дума – още няма отделно обяснение на български.</small>`
   : '<small>Рядка дума – още няма обяснение на български. Вижте изходните речници по-долу.</small>';
-function lexDetailHtml(lex, key, { morphCode, morph, here } = {}) {
+// „Буквално значение“, shown right under the direct translation (Bulgarian, written from the
+// Hebrew/Greek lexicon entry; English stays in the source dictionaries further down)
+function meaningHtml(lex, nameMeaning) {
+  const rows = [];
+  if (nameMeaning) rows.push(`<p class="pw-row pw-bgdef"><b>Значение на името:</b> „${esc(nameMeaning)}“</p>`);
+  if (lex?.bg) rows.push(`<p class="pw-row pw-bgdef">${lex.bi ? '<b>Основно значение на думата:</b> ' : ''}${esc(lex.bg)}</p>`);
+  else if (lex) rows.push(`<p class="pw-row">${NO_BG(lex)}</p>`);
+  return rows.length ? `<div class="pw-mean"><h3>Буквално значение</h3>${rows.join('')}</div>` : '';
+}
+
+// how the Hebrew/Greek word itself is explained. The word, its transliteration and Strong's number are in
+// the popup's head; the dictionary form is repeated only when it is spelled differently from `form`.
+const spelling = s => { const h = hebrewLetters(s); return h.length ? h.join('') : (s || '').normalize('NFD').replace(/[^\p{L}]/gu, '').toLowerCase(); };
+function lexDetailHtml(lex, key, { morphCode, morph, here, form } = {}) {
   if (!lex) return `<p class="pw-row">Няма речникова статия за ${esc(key)}.</p>`;
   const he = key[0] === 'H';
   const parts = [];
-  parts.push(`<p class="pw-lit"><span class="lemma ${he ? 'he' : 'gr'}" lang="${he ? 'he' : 'grc'}">${esc(lex.l || '')}</span>` +
-    `${lex.x ? ` · <i>${esc(lex.x)}</i>` : ''}${lex.pr ? ` <span style="color:var(--ink-3)">(${esc(lex.pr)})</span>` : ''}` +
-    ` · <span class="strong-link" data-strong="${esc(numStrong(key))}">${esc(bareStrong(key))}</span></p>`);
-  // Bulgarian meaning (written from the Hebrew/Greek lexicon entry). English stays in the source dictionaries below.
-  if (lex.bg) parts.push(`<p class="pw-row pw-bgdef"><b>${lex.bi ? 'Основно значение на думата' : 'Значение'}:</b> ${esc(lex.bg)}</p>`);
-  else parts.push(`<p class="pw-row">${NO_BG(lex)}</p>`);
+  const lemma = firstForm(lex.l);
+  if (form && lemma && spelling(form) !== spelling(lemma)) parts.push(`<p class="pw-row pw-lit"><b>Речникова форма:</b> <span class="lemma ${he ? 'he' : 'gr'}" lang="${he ? 'he' : 'grc'}">${esc(lemma)}</span>${lex.x ? ` · <i>${esc(firstForm(lex.x))}</i>` : ''}</p>`);
   if (lex.bd) parts.push(`<p class="pw-row"><b>Произход:</b> ${linkStrongs(lex.bd)}</p>`);
   if (morphCode) parts.push(`<div class="pw-gram"><b>Граматика:</b> ${esc(morphText(morphCode, morph))}</div>`);
   if (lex.b?.length) {
@@ -467,7 +476,7 @@ function lexDetailHtml(lex, key, { morphCode, morph, here } = {}) {
   if (lex.m || lex.k || lex.s || lex.g || lex.d || here) {
     parts.push(`<details class="pw-more"><summary>Изходни речници – Strong, BDB, Abbott-Smith (англ.)</summary>` +
       (here ? `<p class="pw-row"><b>В този стих:</b> ${esc(here)}</p>` : '') +
-      (lex.s || lex.g ? `<p class="pw-row"><b>Strong:</b> ${esc(lex.s || lex.g)}</p>` : '') +
+      (lex.s || lex.g ? `<p class="pw-row"><b>Strong:</b> ${esc(lex.s || lex.g)}${lex.pr ? ` (${esc(lex.pr)})` : ''}</p>` : '') +
       (lex.d ? `<p class="pw-row"><b>Derivation:</b> ${linkStrongs(lex.d)}</p>` : '') +
       (lex.m ? `<div class="pw-meaning">${lex.m}</div>` : '') +
       (lex.k ? `<p class="pw-row"><b>KJV:</b> ${esc(lex.k)}</p>` : '') + `</details>`);
@@ -485,8 +494,8 @@ function shortBg(s) {
 function directHtml(lex) {
   const b = (lex?.b || []).slice(0, 3).map(x => x[0]);
   if (b.length) return `<div class="pw-direct">${esc(b.join(' · '))}</div>`;
-  if (lex?.bg && /^(наставка|представка|определителен|членуване|свързваща|„и“|въпросителна|макеф)|– представка|– свързваща|– определителен/.test(lex.bg)) return `<div class="pw-direct" style="font-size:17px">${esc(shortBg(lex.bg))} <small>(${esc(lex.bg)})</small></div>`;
-  if (lex?.bg || lex?.g) return `<div class="pw-direct" style="font-size:17px">— <small>(не се превежда отделно${lex.bg ? ': ' + esc(lex.bg) : ''})</small></div>`;
+  if (lex?.bg && /^(наставка|представка|определителен|членуване|свързваща|„и“|въпросителна|макеф)|– представка|– свързваща|– определителен/.test(lex.bg)) return `<div class="pw-direct" style="font-size:17px">${esc(shortBg(lex.bg))}</div>`;
+  if (lex?.bg || lex?.g) return `<div class="pw-direct" style="font-size:17px">— <small>(не се превежда отделно)</small></div>`;
   return '';
 }
 
@@ -525,13 +534,18 @@ async function openOrig(vn, wi, si, opts = {}) {
     ? o.segs.map((s, i) => `<span class="${i === si && o.segs.length > 1 ? 'seg-on' : ''}">${esc(stripCant(s.w))}</span>`).join('')
     : esc(o.w);
   const lc = opts.ti != null && iv.lc?.includes(opts.ti);
+  const key = lexKey(seg.st);
   let html = `<div class="pw-head" id="popTitle">` +
     (opts.bgWord ? `<span class="pw-bg">${esc(opts.bgWord)}</span>` : '') +
     `<span class="pw-orig ${he ? 'he' : 'gr'}" lang="${he ? 'he' : 'grc'}">${origHtml}</span></div>` +
-    `<div class="pw-sub"><span class="pw-lang">${langLabel}</span><i>${esc(cleanTr(o.tr))}</i> · ${esc(bareStrong(seg.st) || '')}</div>`;
+    `<div class="pw-sub"><span class="pw-lang">${langLabel}</span><i>${esc(cleanTr(o.tr))}</i>${key ? ` · <span class="strong-link" data-strong="${esc(numStrong(key))}">${esc(bareStrong(seg.st))}</span>` : ''}</div>`;
 
-  // 1. direct translation
-  html += `<section class="pw-sec"><h3>Директен превод</h3>${directHtml(lex)}`;
+  const bi = books.indexOf(bookBy[sc.b]);
+  const nameKey = key.replace(/\+$/, '');
+  const nm = /^N:/.test(lex?.p || '') || /\+$/.test(key) ? await geo.nameFor(nameKey, bi, sc.c, vn).catch(() => null) : null;
+
+  // 1. direct translation, and under it the literal meaning
+  html += `<section class="pw-sec"><h3>Директен превод</h3>${directHtml(lex)}${meaningHtml(lex, nm?.meaning)}`;
   if (bgHere.length && !opts.bgWord) html += `<div class="pw-en"><b>Тук във Верен:</b> ${esc(bgHere.join(' '))}</div>`;
   if (opts.bgWord && bgHere.length > 1) html += `<div class="pw-en"><b>Тук във Верен:</b> ${esc(bgHere.join(' '))}</div>`;
   const concWord = (opts.bgWord || bgHere[0] || '').toLowerCase();
@@ -556,7 +570,6 @@ async function openOrig(vn, wi, si, opts = {}) {
   if (o.flag === 'N') html += `<p class="pw-warn">Тази дума е само в критичния текст (Nestle-Aland), не и в Textus Receptus.</p>`;
   if (o.flag === 'X') html += `<p class="pw-warn">Тази дума липсва в масоретския еврейски текст. Възстановена е от Септуагинтата (древния гръцки превод) по апарата на BHS/BHK. Във Верен такъв текст обикновено липсва.</p>`;
   if (lc) html += `<p class="pw-warn">Съответствието е изчислено автоматично и тук може да е неточно.</p>`;
-  const key = lexKey(seg.st);
   if (key && !/^H9\d{3}/.test(key) && lex?.n) {
     html += `<button class="btn ana-btn" data-ana-word="${esc(key)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20c3-9 6-13 9-13s6 4 9 13"/><path d="M7 20c2-5 3.5-7 5-7s3 2 5 7"/></svg>` +
       `Анализ: всички ${lex.n} места в Библията</button>`;
@@ -564,9 +577,6 @@ async function openOrig(vn, wi, si, opts = {}) {
   html += `</section>`;
 
   // a name: who that is (family tree) and where that is (map)
-  const bi = books.indexOf(bookBy[sc.b]);
-  const nameKey = key.replace(/\+$/, '');
-  const nm = /^N:/.test(lex?.p || '') || /\+$/.test(key) ? await geo.nameFor(nameKey, bi, sc.c, vn).catch(() => null) : null;
   const refs = {
       short: r => `${books[r >>> 16].abbr || books[r >>> 16].name} ${(r >>> 8) & 255}:${r & 255}`, target: r => JSON.stringify({ b: books[r >>> 16].code, c: (r >>> 8) & 255, v: r & 255 }),
   };
@@ -578,8 +588,8 @@ async function openOrig(vn, wi, si, opts = {}) {
   const maybePlace = !!key && (/^N:/.test(lex?.p || '') || /\+$/.test(key));
   if (maybePlace) html += `<section class="pw-sec pw-place" id="pwPlace" hidden></section>`;
 
-  // 2. literal meaning
-  html += `<section class="pw-sec"><h3>Буквално значение</h3>${nm?.meaning ? `<p class="pw-row pw-bgdef"><b>Значение на името:</b> „${esc(nm.meaning)}“</p>` : ''}${lexDetailHtml(lex, lexKey(seg.st), { morphCode: seg.mo, morph, here: cleanEn(o.en) })}</section>`;
+  // 2. how the Hebrew/Greek word is explained
+  html += `<section class="pw-sec"><h3>За ${he ? (o.aram ? 'арамейската' : 'еврейската') : 'гръцката'} дума</h3>${lexDetailHtml(lex, key, { morphCode: seg.mo, morph, here: cleanEn(o.en), form: seg.w || o.w })}</section>`;
   if (he) html += await gematriaHtml(o.segs.map(s => s.w).join(''), lex, key);
   // measures and money in today's units; the drawing of an object with building instructions
   const [units, obj] = key ? await Promise.all([realia.unitsFor(key, bi, sc.c, vn).catch(() => []), realia.objectFor(key, bi, sc.c, vn).catch(() => null)]) : [[], null];
@@ -644,9 +654,11 @@ function openBg(vn, ti, anchor, scope) {
 async function openStrong(key) {
   const lex = await getLex(key);
   const morph = await getMorph().catch(() => ({}));
-  const html = `<section class="pw-sec" style="border:0;margin-top:0;padding-top:0"><h3>Речник · ${esc(key)}</h3>` +
-    (lex ? `<h3 style="margin-top:8px">Директен превод</h3>${directHtml(lex)}<div class="pw-en"><b>Англ.:</b> ${esc(lex.g || lex.s || '')}</div>` : '') +
-    `</section><section class="pw-sec"><h3>Буквално значение</h3>${lexDetailHtml(lex, key, { morph })}</section>` + (key[0] === 'H' && lex ? await gematriaHtml('', lex, key) : '');
+  const he = key[0] === 'H';
+  const html = (lex ? `<div class="pw-head"><span class="pw-orig ${he ? 'he' : 'gr'}" lang="${he ? 'he' : 'grc'}">${esc(lex.l || '')}</span></div>` : '') +
+    `<div class="pw-sub"><span class="pw-lang">Речник</span>${lex?.x ? `<i>${esc(lex.x)}</i> · ` : ''}${esc(bareStrong(key))}</div>` +
+    (lex ? `<section class="pw-sec"><h3>Директен превод</h3>${directHtml(lex)}${meaningHtml(lex)}</section>` : '') +
+    `<section class="pw-sec"><h3>За ${he ? 'еврейската' : 'гръцката'} дума</h3>${lexDetailHtml(lex, key, { morph })}</section>` + (he && lex ? await gematriaHtml('', lex, key) : '');
   pushPop(html, { kind: 'lex' });
 }
 

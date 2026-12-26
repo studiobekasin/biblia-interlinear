@@ -1,4 +1,4 @@
-// Builds app/data/realia.json for „Предмети“: measures and money with modern
+// Builds app/data/realia.json for „Артефакти“: measures and money with modern
 // equivalents, photos of real coins and weights, objects with building instructions
 // (drawn in the app as a draft from the measures) and the verses where each is mentioned.
 // Reads the interlinear (app/data/il), the lexicon (app/data/lex) and the Veren text
@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
-import { WAGE, DENARIUS_SILVER_KG, CATS, UNITS, IMAGE_TEXT, IMAGE_REFS, FINDS, FIND_GROUPS, OBJECTS } from './realia-data.mjs';
+import { WAGE, DENARIUS_SILVER_KG, CATS, UNITS, IMAGE_TEXT, IMAGE_REFS, FINDS, FIND_GROUPS, OBJECTS, STONES, FOUNDATIONS } from './realia-data.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const APP = join(ROOT, 'app');
@@ -154,8 +154,48 @@ for (const [id, text] of Object.entries(texts)) {
 }
 for (const u of units) for (const f of ['img', 'img2']) if (u[f] && !images[u[f]]) problems.push(`unit ${u.id}: image ${u[f]} unknown`);
 
+// ---------- precious stones: every verse listed must name the stone in Veren
+const plain = new Map();
+async function verse(id) {
+  const bi = id >>> 16, c = (id >>> 8) & 255, k = `${bi}.${c}`;
+  if (!plain.has(k)) plain.set(k, JSON.parse(await readFile(join(APP, `data/veren/${books[bi].code}/${c}.json`), 'utf8')));
+  return verseText(plain.get(k).v.find(x => x.n === (id & 255)).s);
+}
+const stones = [];
+for (const s of STONES) {
+  const refs = new Set();
+  for (const [k, f = {}] of s.keys) {
+    if (!lex[k]) problems.push(`stone ${s.id}: key ${k} not in the lexicon`);
+    const only = f.only ? anyOf(f.only) : null, hits = occOf(k).filter(id => !only || only(id));
+    if (!hits.length) problems.push(`stone ${s.id}: key ${k} found nowhere`);
+    for (const id of hits) {
+      if (!s.re.test(await verse(id))) problems.push(`stone ${s.id}: ${books[id >>> 16].code} ${(id >>> 8) & 255}:${id & 255} does not name it`);
+      refs.add(id);
+    }
+  }
+  const imgs = s.imgs.map(([id, text, tag]) => {
+    const c = credits[id]?.[0];
+    if (!c || !existsSync(join(APP, 'data/img/realia', c.file))) { problems.push(`stone ${s.id}: picture ${id} not downloaded (npm run realia-img)`); return null; }
+    return { f: c.file, text, tag, a: c.author, l: c.licence, u: c.url };
+  });
+  const words = s.keys.map(([k]) => ({ k, l: lex[k]?.l || '', x: lex[k]?.x || '' }));
+  stones.push({ id: s.id, bg: s.bg, words, note: s.note, sure: s.sure, imgs, r: [...refs].sort((a, b) => a - b) });
+}
+{
+  // the foundations stand in the order of the text
+  const text = (await Promise.all(range('Rev.21.19-20').list.map(verse))).join(' ');
+  let at = -1;
+  for (const id of FOUNDATIONS) {
+    const s = STONES.find(x => x.id === id), m = new RegExp(s?.re.source, 'gi');
+    m.lastIndex = at + 1;
+    const hit = m.exec(text);
+    if (!hit) problems.push(`foundation ${id}: not in this order in Rev 21:19-20`); else at = hit.index;
+  }
+  for (const k of (objects.find(o => o.stones)?.stones || []).flat().map(x => x.k)) if (!STONES.some(s => s.keys.some(([x]) => x === k))) problems.push(`breastpiece stone ${k} has no card`);
+}
+
 const wage = { ...WAGE, dayMin: +(WAGE.minMonth / WAGE.days).toFixed(2), dayAvg: +(WAGE.avgMonth / WAGE.days).toFixed(2) };
-const data = { wage, groups: FIND_GROUPS, cats: CATS, units, byKey, objects, images };
+const data = { wage, groups: FIND_GROUPS, cats: CATS, units, byKey, objects, images, stones, foundations: FOUNDATIONS };
 if (problems.length) { console.error([...new Set(problems)].join('\n')); throw new Error(`${new Set(problems).size} problems`); }
 const json = JSON.stringify(data);
 await writeFile(join(APP, 'data/realia.json'), json);
@@ -168,7 +208,7 @@ await writeFile(swPath, sw.replace(/build-[0-9a-f]+/, stamp));
 
 console.log({
   units: units.length, unitVerses: units.reduce((s, u) => s + u.n, 0), objects: objects.length,
-  mentions: Object.fromEntries(objects.map(o => [o.id, o.m.length])), images: Object.keys(images).length,
+  mentions: Object.fromEntries(objects.map(o => [o.id, o.m.length])), images: Object.keys(images).length, gems: stones.length, gemVerses: stones.reduce((n, s) => n + s.r.length, 0),
   stones: objects.find(o => o.stones)?.stones.map(r => r.map(s => s.bg).join(', ')).join(' | '),
   wage: `${wage.dayMin}–${wage.dayAvg} € на ден`, bytes: json.length, sw: stamp,
 });

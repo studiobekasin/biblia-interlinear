@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { readTAHOT, readTAGNT } from './sources.mjs';
 import { tokenize, verseText } from '../app/js/tokenize.js';
 import { loadMorph } from './morph-bg.mjs';
+import { repairLinks, loadMeanings } from './repair-links.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = resolve(process.argv[2] || join(ROOT, 'tools', 'src'));
@@ -231,6 +232,17 @@ const segCode = (w, si) => {
 };
 const isVerb = (w, si) => (w.lang === 'G' ? /^V-/ : /^V/).test(segCode(w, si));
 const isNominal = (w, si) => (w.lang === 'G' ? /^(N|A)-/ : /^(N|A)/).test(segCode(w, si));
+// links that contradict the hand-written meanings of the words (see repair-links.mjs); the less certain ones
+// get a low score, so that the app says the link may be inaccurate
+{
+  const isContent = (w, si) => isVerb(w, si) || isNominal(w, si);
+  const isName = (w, si) => (w.lang === 'G' ? /^N-.*-[LPT]G?$/ : /^Np/).test(segCode(w, si));
+  const list = verses.map(rec => ({ rec, toks: rec.toks, caps: rec.raw.map(w => /^[А-Я]/.test(w)), a: rec.a, words: rec.src.map(w => ({ keys: w.segs, main: w.main, content: isContent(w, w.main), name: isName(w, w.main) })) }));
+  const changes = ['OT', 'NT'].flatMap(t => repairLinks(list.filter(v => v.rec.t === t), loadMeanings(join(ROOT, 'tools', 'bg-lex')), loadMeanings(join(ROOT, 'tools', 'bg-lex'), true)));
+  const why = {};
+  for (const c of changes) { c.v.rec.sc[c.j] = c.why === 'dict' || c.why === 'same' || c.why === 'free' ? 0.5 : 0.05; why[c.why] = (why[c.why] || 0) + 1; }
+  log('links repaired:', JSON.stringify(why));
+}
 const CL_NEXT = new Set(['да', 'ще', 'би']), CL_ADJ = new Set(['се', 'си']);
 let moved = 0;
 for (const rec of verses) {

@@ -1,4 +1,4 @@
-// „Предмети“: biblical measures and money in today's units, photos of real coins,
+// „Артефакти“: biblical measures and money in today's units, photos of real coins,
 // objects with building instructions. Shared by the word popup and Анализи.
 import { bookFromAbbr } from './refs.js';
 
@@ -136,6 +136,20 @@ export function createRealia(getJSON) {
       `<figcaption>${esc(im.text)} <span class="credit">Снимка: ${im.credit.map(c => `<a href="${esc(c.u)}" target="_blank" rel="noopener">${esc(c.a)}</a>, ${esc(c.l)}`).join('; ')} (Wikimedia Commons)</span></figcaption></figure>`;
   }
 
+  const credit = (im, esc) => `<span class="credit">Снимка: <a href="${esc(im.u)}" target="_blank" rel="noopener">${esc(im.a)}</a>, ${esc(im.l)} (Wikimedia Commons)</span>`;
+  /** the pictures of a precious stone; the tag says whether it is what the ancients probably meant or what has the name today */
+  const TAG = { then: 'вероятно тогава', now: 'днес с това име' };
+  const stoneImgs = (s, esc, list = s.imgs) => `<div class="gm-imgs">${list.map(im => `<figure class="gm-fig"><img src="data/img/realia/${esc(im.f)}" alt="${esc(im.text)}" loading="lazy" decoding="async">` +
+    `<figcaption>${s.imgs.length > 1 || im.tag === 'now' ? `<b class="gm-tag gm-${im.tag}">${TAG[im.tag]}</b> ` : ''}${esc(im.text)} ${credit(im, esc)}</figcaption></figure>`).join('')}</div>`;
+  /** the stone this word names in this verse */
+  async function stoneFor(key, bi, c, v) {
+    const D = await load();
+    return (D.stones || []).find(s => s.words.some(w => w.k === key) && s.r.includes(pack(bi, c, v))) || null;
+  }
+  const stoneHtml = (s, esc) => `<section class="pw-sec pw-gem"><h3>Как изглежда камъкът</h3>${stoneImgs(s, esc)}<p class="un-note">${linkNote(s.note, esc)}</p>` +
+    (s.sure ? `<p class="gm-sure"><b>Не е сигурно:</b> ${linkNote(s.sure, esc)}</p>` : '') +
+    `<button class="btn ana-btn" data-realia="stones" data-realia-id="${esc(s.id)}">Всички скъпоценни камъни</button></section>`;
+
   /** popup section for a measure / coin; toks + j: the Veren words of the verse and the token of this word */
   async function unitHtml(u, { toks, j, verseText, esc, key }) {
     const D = await load();
@@ -169,5 +183,5 @@ export function createRealia(getJSON) {
     return html;
   }
 
-  return { load, unitsFor, objectFor, unitHtml, oneLine, moneyLine, imgHtml, wages };
+  return { load, unitsFor, objectFor, stoneFor, stoneHtml, stoneImgs, unitHtml, oneLine, moneyLine, imgHtml, wages };
 }

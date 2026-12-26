@@ -1,4 +1,4 @@
-// Downloads the photos of real coins, weights and finds used in „Предмети“
+// Downloads the photos of real coins, weights and finds used in „Артефакти“
 // from Wikimedia Commons (public domain / CC0 / CC BY / CC BY-SA only), as 640px
 // thumbnails, and writes tools/realia-img.json with author, licence and source of each.
 // Every file was chosen by hand and checked by eye: the coin types are the ones that
@@ -56,6 +56,36 @@ export const IMAGES = {
   'politarch-inscription': ['Politarch inscription, Golden Gate Thessaloniki, before 1874.png'],
   'alabastron': ['Alabastron Italy Louvre S2375.jpg'],
   'shofar': ['Liten askenasisk sjofar 5380.jpg'],
+  // the precious stones of the Bible
+  'gem-carnelian': ['Three Carnelian Gemstones.jpg'],
+  'gem-carnelian-seal': ['Carnelian ring stone MET DP141752.jpg'],
+  'gem-peridot': ['Peridot (GeoDIL number - 1027).jpg'],
+  'gem-peridot-crystal': ['Peridot crystal (51742300233).jpg'],
+  'gem-emerald': ['Beryl-Quartz-ec04c.jpg'],
+  'gem-garnet': ['Almandine (GeoDIL number - 308).jpg'],
+  'gem-turquoise': ['Turquoise polie (USA).jpg'],
+  'gem-lapis': ['Tumble-polished lapis lazuli 2.jpg'],
+  'gem-sapphire': ['Corundum-41673.jpg'],
+  'gem-sapphire-raw': ['1szafir Madagaskar.jpg'],
+  'gem-diamond': ['Diamonds - cubic & octahedral - Africa (8457822945).jpg'],
+  'gem-amber': ['Tumble-polished Baltic amber 2.jpg'],
+  'gem-agate': ['Achat 002.jpg'],
+  'gem-amethyst': ['Raw amethyst crystals 2.jpg'],
+  'gem-topaz': ['Topaz-122807.jpg'],
+  'gem-onyx': ['Onyx.jpg'],
+  'gem-onyx-cameo': ['Onyx cameo bust of Caracalla MET DP111344.jpg'],
+  'gem-jasper-red': ['2010 - red jasper.jpg'],
+  'gem-jasper-green': ['Green Jasper IMG 9473.jpg'],
+  'gem-chalcedony': ['Blue chalcedony (Fontenelle Reservoir, northeast of Kemmerer, Wyoming, USA) (32437936397).jpg'],
+  'gem-sardonyx': ['Museo Civico di Belriguardo (Voghiera) 05.jpg'],
+  'gem-sardonyx-seal': ['Sardonyx ring stone MET DP141767.jpg'],
+  'gem-beryl': ['Beryl-Schorl-er38a.jpg'],
+  'gem-chrysoprase': ['Chrysoprase (Australia) 3.jpg'],
+  'gem-zircon': ['Zircon-114247.jpg'],
+  'gem-quartz': ['Single clear quartz, rock crystal 1.jpg'],
+  'gem-ruby': ['Corundum-winza-17d.jpg'],
+  'gem-coral': ['Corallium rubrum (red coral) 1 (15691074776).jpg'],
+  'gem-pearl': ['Pearls 2.jpg'],
 };
 const FREE = /^(Public domain|CC0|CC BY(-SA)? [0-9.]+( [a-z]{2})?|PD.*)$/i;
 
@@ -92,14 +122,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
       const name = `${id}${files.length > 1 ? '-' + (j + 1) : ''}.${ii.mime === 'image/png' ? 'png' : 'jpg'}`;
       const dest = join(OUT, name);
       if (!existsSync(dest) || process.argv.includes('--force')) {
-        const img = await fetch(ii.thumburl, { headers: UA });
+        let img = await fetch(ii.thumburl, { headers: UA });
+        if (img.status === 429) {                                             // too many requests: wait as long as the server asks, once
+          const wait = Math.min(900, +img.headers.get('retry-after') || 60);
+          console.log(`${f}: waiting ${wait} s`);
+          await sleep(wait * 1000 + 2000);
+          img = await fetch(ii.thumburl, { headers: UA });
+        }
         if (!img.ok) { problems.push(`download failed ${img.status}: ${f}`); continue; }
         const buf = Buffer.from(await img.arrayBuffer());
         if (!(buf[0] === 0xff && buf[1] === 0xd8) && !(buf[0] === 0x89 && buf[1] === 0x50)) { problems.push(`not a picture: ${f}`); continue; }
         writeFileSync(dest, buf);
         await sleep(1000);
       }
-      credits[id].push({ file: name, title: f, author: clean(m.Artist?.value).slice(0, 160) || 'неизвестен', licence: lic, url: ii.descriptionurl });
+      credits[id].push({ file: name, title: f, author: clean(m.Artist?.value).replace(/ -- .*$/, '').slice(0, 160) || (/ MET DP/.test(f) ? 'Metropolitan Museum of Art' : 'неизвестен'), licence: lic, url: ii.descriptionurl });
     }
   }
   writeFileSync(join(ROOT, 'tools', 'realia-img.json'), JSON.stringify(credits, null, 1));

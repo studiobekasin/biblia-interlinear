@@ -1,6 +1,6 @@
 // Библия Верен · Интерлинеар — main application script.
 import { tokenize, verseText } from './tokenize.js';
-import { linkifyRefs, parseJump, matchBooks } from './refs.js';
+import { linkifyRefs, parseJump, matchBooks, bookFromAbbr } from './refs.js';
 import { createAnalysis } from './analysis.js';
 import { createGeo, placeFacts, CONF } from './geo.js';
 import { createRealia } from './realia.js';
@@ -8,6 +8,9 @@ import { createHistory } from './history.js';
 import { drawObject } from './drawings.js';
 import { shareWord } from './share.js';
 import { personHtml, aloneHtml } from './people.js';
+import { applyTheme, bindTheme, CUSTOM } from './theme.js';
+import { createWords } from './words.js';
+import { createSearch } from './search.js';
 import { gematria, hebrewLetters, lettersHtml, rootOf, isRoot, firstForm } from './gematria.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -15,11 +18,11 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // ---------------------------------------------------------------- settings
-const DEFAULTS = { layout: 'one', theme: 'auto', fs: 19, il: false, ilTr: true, ilBg: true, ilEn: true, ilSt: false, notes: true, xrefs: false, par: true, added: false, motion: true };
+const DEFAULTS = { layout: 'one', theme: 'auto', fs: 19, il: false, ilTr: true, ilBg: true, ilEn: true, ilSt: false, notes: true, xrefs: false, par: true, added: false, motion: true, custom: { ...CUSTOM } };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('veren-il:settings') || '{}') };
 const saveSettings = () => localStorage.setItem('veren-il:settings', JSON.stringify(settings));
 function applySettings() {
-  document.documentElement.dataset.theme = settings.theme;
+  applyTheme(settings);
   document.documentElement.style.setProperty('--fs', settings.fs + 'px');
   const cl = document.body.classList;
   cl.toggle('il-on', settings.il);
@@ -28,7 +31,10 @@ function applySettings() {
   document.documentElement.dataset.motion = settings.motion ? 'on' : 'off';
   cl.toggle('show-notes', settings.notes); cl.toggle('show-xrefs', settings.xrefs); cl.toggle('show-par', settings.par); cl.toggle('mark-added', settings.added);
   $('#btnIL').setAttribute('aria-pressed', String(settings.il));
-  $('#btnCols').setAttribute('aria-pressed', String(settings.layout === 'two'));
+  // the pictogram shows the layout that is on now
+  const two = settings.layout === 'two', cols = $('#btnCols');
+  cols.setAttribute('aria-pressed', String(two));
+  cols.title = two ? 'Сега: две колони, като в печатна Библия. Натиснете за една.' : 'Сега: една колона. Натиснете за две, като в печатна Библия.';
   for (const r of $$('input[name="layout"]')) r.checked = r.value === settings.layout;
   // browser/phone status bar follows the chosen theme
   const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
@@ -176,41 +182,43 @@ function renderIL(vn) {
 }
 
 // ---------------------------------------------------------------- two columns, like a printed Bible
-// The chapter is cut into pages no taller than the window, each with two columns, so the eye never has to
-// travel back up a whole chapter. Verses are only moved, never changed. Narrow screens keep the single column.
+// The whole chapter is one flow: the left column goes from the first verse down to the end of the page, the right
+// one goes on from there. Verses are only moved, never changed. Narrow screens keep the single column.
 const wide = matchMedia('(min-width: 760px)');
 const twoCols = () => settings.layout === 'two' && wide.matches;
 function paginate() {
   const reader = $('#reader');
   if (!cur.text || !$('.verse', reader)) return;
-  for (const p of $$('.bpage', reader)) p.replaceWith(...p.childNodes);
+  $('.col-next', reader)?.remove();
+  for (const p of [...$$('.bcol', reader), ...$$('.bpage', reader)]) p.replaceWith(...p.childNodes);
   document.body.classList.toggle('two-cols', twoCols());
   if (!twoCols()) return;
   const items = [...reader.children].filter(x => !x.matches('.book-head, .chap-head'));
-  const page = () => { const s = document.createElement('section'); s.className = 'bpage'; reader.appendChild(s); return s; };
-  // measure everything in one column of the final width
-  const probe = page();
-  const gap = parseFloat(getComputedStyle(probe).columnGap) || 0;
-  probe.classList.add('probe');
-  probe.style.width = (probe.clientWidth - gap) / 2 + 'px';
-  probe.append(...items);
-  const tops = items.map(x => x.getBoundingClientRect().top);
-  tops.push(probe.getBoundingClientRect().bottom);
-  const room = 2 * Math.max(340, innerHeight - $('#bar').offsetHeight - 64) * 0.96;
-  const groups = [[]];
-  let from = tops[0];
+  const page = document.createElement('section');
+  page.className = 'bpage';
+  page.innerHTML = '<div class="bcol"></div><div class="bcol"></div>';
+  const [left, right] = page.children;
+  left.append(...items);
+  reader.appendChild(page);
+  // measured in the left column: the verse to begin the right one with, so that both are about equally long.
+  // A verse is never cut in two, and a heading stays with its verse
+  const top = left.getBoundingClientRect().top, end = left.getBoundingClientRect().bottom;
+  let at = items.length, best = Infinity;
   items.forEach((x, i) => {
-    if (groups.at(-1).length && tops[i + 1] - from > room) {
-      // a heading goes over to the next page together with its verse
-      const g = groups.at(-1), carry = [];
-      while (g.length > 1 && g.at(-1).matches('.par')) carry.unshift(g.pop());
-      groups.push(carry);
-      from = tops[i - carry.length];
-    }
-    groups.at(-1).push(x);
+    if (!i || items[i - 1].matches('.par')) return;
+    const y = x.getBoundingClientRect().top, longer = Math.max(y - top, end - y);
+    if (longer < best) { best = longer; at = i; }
   });
-  for (const g of groups) page().append(...g);
-  probe.remove();
+  right.append(...items.slice(at));
+  // a chapter taller than the window: under the left column, the way back up to where the right one begins
+  const next = $('.verse', right);
+  if (!next || page.offsetHeight <= innerHeight - $('#bar').offsetHeight - $('#dock').offsetHeight) return;
+  const b = document.createElement('button');
+  b.className = 'col-next';
+  b.type = 'button';
+  b.textContent = `Продължава горе вдясно – ст. ${next.dataset.v} ↑`;
+  b.onclick = () => window.scrollTo({ top: page.getBoundingClientRect().top + scrollY - $('#bar').offsetHeight - 8, behavior: settings.motion ? 'smooth' : 'auto' });
+  left.appendChild(b);
 }
 // lay the page out again and keep the verse being read where it is
 function relayout() {
@@ -304,8 +312,8 @@ async function go(b, c, v = null, push = true) {
   if (push && location.hash !== hash) history.pushState(null, '', hash);
   localStorage.setItem('veren-il:loc', JSON.stringify({ b, c }));
   const [pb, pc] = neighbour(-1), [nb, nc] = neighbour(1);
-  for (const id of ['#btnPrev', '#btnPrev2']) $(id).disabled = !pb;
-  for (const id of ['#btnNext', '#btnNext2']) $(id).disabled = !nb;
+  $('#btnPrev').disabled = !pb;
+  $('#btnNext').disabled = !nb;
   // warm the cache for the next chapter
   if (nb) (window.requestIdleCallback || setTimeout)(() => { getText(nb, nc).catch(() => {}); getIL(nb, nc).catch(() => {}); });
 }
@@ -350,6 +358,36 @@ function showPop(html, anchor, ctx) {
   const nav = !!(ctx && ctx.kind === 'bg');
   $('#popPrev').hidden = !nav; $('#popNext').hidden = !nav;
   position();
+  keepInView();
+}
+// on a phone the sheet covers the lower part of the screen: bring the chosen word above it
+function keepInView() {
+  if (!isSheet() || pop.hidden) return;
+  const el = $('.w.sel, .ilw.sel');
+  if (!el) return;
+  const r = el.getBoundingClientRect(), box = el.closest('.ana-body');
+  const top = (box ? box.getBoundingClientRect().top : $('#bar').offsetHeight) + 14, bottom = innerHeight - pop.offsetHeight - 18;
+  const by = r.bottom > bottom ? r.bottom - bottom : r.top < top ? r.top - top : 0;
+  if (by) (box || window).scrollBy({ top: by, behavior: settings.motion ? 'smooth' : 'auto' });
+}
+// The word nearest to a tap: a finger is wider than a short word such as „и“, and often lands between two lines.
+function wordNear(x, y) {
+  const coarse = matchMedia('(pointer: coarse)').matches, reach = coarse ? 28 : 7;
+  let best = null, bd = reach;
+  for (const [dx, dy] of [[0, 0], [0, -14], [0, 14], [0, -26], [0, 26], [-20, 0], [20, 0]]) {
+    const box = document.elementFromPoint(x + dx, y + dy)?.closest('.vt, .cc-text');
+    if (!box || box === best?.box) continue;
+    for (const w of $$('.w', box)) for (const r of w.getClientRects()) {
+      const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+      if (d < bd) { bd = d; best = { w, box }; }
+    }
+  }
+  return best?.w || null;
+}
+function pickWord(w) {
+  const cc = w.closest('.cc');
+  if (cc) return openBg(+cc.dataset.v, +w.dataset.t, w, cc._scope);
+  openBg(+w.closest('.verse').dataset.v, +w.dataset.t, w);
 }
 function position() {
   if (pop.hidden) return;
@@ -415,6 +453,8 @@ function markPhrase(sc, vn, wis) {
 
 // --- external reference links
 const S4A = { Gen: 'gen', Exo: 'exo', Lev: 'lev', Num: 'num', Deu: 'deu', Jos: 'jos', Jdg: 'jdg', Rut: 'rut', '1Sa': '1sa', '2Sa': '2sa', '1Ki': '1kg', '2Ki': '2kg', '1Ch': '1ch', '2Ch': '2ch', Ezr: 'ezr', Neh: 'neh', Est: 'est', Job: 'job', Psa: 'psa', Pro: 'pro', Ecc: 'qoh', Sng: 'can', Isa: 'isa', Jer: 'jer', Lam: 'lam', Ezk: 'eze', Dan: 'dan', Hos: 'hos', Jol: 'joe', Amo: 'amo', Oba: 'oba', Jon: 'jon', Mic: 'mic', Nam: 'nah', Hab: 'hab', Zep: 'zep', Hag: 'hag', Zec: 'zec', Mal: 'mal', Mat: 'mat', Mrk: 'mar', Luk: 'luk', Jhn: 'joh', Act: 'act', Rom: 'rom', '1Co': '1co', '2Co': '2co', Gal: 'gal', Eph: 'eph', Php: 'phi', Col: 'col', '1Th': '1th', '2Th': '2th', '1Ti': '1ti', '2Ti': '2ti', Tit: 'tit', Phm: 'phm', Heb: 'heb', Jas: 'jam', '1Pe': '1pe', '2Pe': '2pe', '1Jn': '1jo', '2Jn': '2jo', '3Jn': '3jo', Jud: 'jud', Rev: 'rev' };
+// the same books at biblehub.com
+const HUB_NAME = { Gen: 'genesis', Exo: 'exodus', Lev: 'leviticus', Num: 'numbers', Deu: 'deuteronomy', Jos: 'joshua', Jdg: 'judges', Rut: 'ruth', '1Sa': '1_samuel', '2Sa': '2_samuel', '1Ki': '1_kings', '2Ki': '2_kings', '1Ch': '1_chronicles', '2Ch': '2_chronicles', Ezr: 'ezra', Neh: 'nehemiah', Est: 'esther', Job: 'job', Psa: 'psalms', Pro: 'proverbs', Ecc: 'ecclesiastes', Sng: 'songs', Isa: 'isaiah', Jer: 'jeremiah', Lam: 'lamentations', Ezk: 'ezekiel', Dan: 'daniel', Hos: 'hosea', Jol: 'joel', Amo: 'amos', Oba: 'obadiah', Jon: 'jonah', Mic: 'micah', Nam: 'nahum', Hab: 'habakkuk', Zep: 'zephaniah', Hag: 'haggai', Zec: 'zechariah', Mal: 'malachi', Mat: 'matthew', Mrk: 'mark', Luk: 'luke', Jhn: 'john', Act: 'acts', Rom: 'romans', '1Co': '1_corinthians', '2Co': '2_corinthians', Gal: 'galatians', Eph: 'ephesians', Php: 'philippians', Col: 'colossians', '1Th': '1_thessalonians', '2Th': '2_thessalonians', '1Ti': '1_timothy', '2Ti': '2_timothy', Tit: 'titus', Phm: 'philemon', Heb: 'hebrews', Jas: 'james', '1Pe': '1_peter', '2Pe': '2_peter', '1Jn': '1_john', '2Jn': '2_john', '3Jn': '3_john', Jud: 'jude', Rev: 'revelation' };
 const noMarks = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f\u0591-\u05C7]/g, '').normalize('NFC');
 function linksHtml(o, seg, lex, sc) {
   const nt = o.lang === 'gr';
@@ -422,7 +462,9 @@ function linksHtml(o, seg, lex, sc) {
   const lemma = lex?.l || seg.w;
   const links = [];
   if (S4A[sc.b]) links.push([`https://www.scripture4all.org/OnlineInterlinear/${nt ? 'NTpdf' : 'OTpdf'}/${S4A[sc.b]}${sc.c}.pdf`, 'Scripture4all (глава)']);
-  if (num && +num < 9000) links.push([`https://biblehub.com/${nt ? 'greek' : 'hebrew'}/${num}.htm`, `Стронг ${nt ? 'G' : 'H'}${num}`]);
+  const hub = HUB_NAME[sc.b];
+  if (hub) links.push([`https://biblehub.com/interlinear/${hub}/${sc.c}.htm`, 'Bible Hub (глава)']);
+  if (num && +num < 9000) links.push([`https://biblehub.com/${nt ? 'greek' : 'hebrew'}/${num}.htm`, `Bible Hub – речник ${nt ? 'G' : 'H'}${num}`]);
   if (nt) {
     links.push([`https://glosbe.com/grc/bg/${encodeURIComponent(lemma)}`, 'Glosbe (гр.→бг.)']);
     links.push([`https://bg.linguee.com/bulgarian-greek/search?source=greek&query=${encodeURIComponent(noMarks(lemma))}`, 'Linguee (гр.–бг.)']);
@@ -450,8 +492,9 @@ const NO_BG = lex => lex?.b?.length ? `<b>Във Верен е предаден�
   : '<small>Рядка дума – още няма обяснение на български. Вижте изходните речници по-долу.</small>';
 // „Буквално значение“, shown right under the direct translation (Bulgarian, written from the
 // Hebrew/Greek lexicon entry; English stays in the source dictionaries further down)
-function meaningHtml(lex, nameMeaning) {
+function meaningHtml(lex, nameMeaning, literal = '') {
   const rows = [];
+  if (literal) rows.push(literal);
   if (nameMeaning) rows.push(`<p class="pw-row pw-bgdef"><b>Значение на името:</b> „${esc(nameMeaning)}“</p>`);
   if (lex?.bg) rows.push(`<p class="pw-row pw-bgdef">${lex.bi ? '<b>Основно значение на думата:</b> ' : ''}${esc(lex.bg)}</p>`);
   else if (lex) rows.push(`<p class="pw-row">${NO_BG(lex)}</p>`);
@@ -461,7 +504,7 @@ function meaningHtml(lex, nameMeaning) {
 // how the Hebrew/Greek word itself is explained. The word, its transliteration and Strong's number are in
 // the popup's head; the dictionary form is repeated only when it is spelled differently from `form`.
 const spelling = s => { const h = hebrewLetters(s); return h.length ? h.join('') : (s || '').normalize('NFD').replace(/[^\p{L}]/gu, '').toLowerCase(); };
-function lexDetailHtml(lex, key, { morphCode, morph, here, form } = {}) {
+function lexDetailHtml(lex, key, { morphCode, morph, here, form, info } = {}) {
   if (!lex) return `<p class="pw-row">Няма речникова статия за ${esc(key)}.</p>`;
   const he = key[0] === 'H';
   const parts = [];
@@ -469,19 +512,21 @@ function lexDetailHtml(lex, key, { morphCode, morph, here, form } = {}) {
   if (form && lemma && spelling(form) !== spelling(lemma)) parts.push(`<p class="pw-row pw-lit"><b>Речникова форма:</b> <span class="lemma ${he ? 'he' : 'gr'}" lang="${he ? 'he' : 'grc'}">${esc(lemma)}</span>${lex.x ? ` · <i>${esc(firstForm(lex.x))}</i>` : ''}</p>`);
   if (lex.bd) parts.push(`<p class="pw-row"><b>Произход:</b> ${linkStrongs(lex.bd)}</p>`);
   if (morphCode) parts.push(`<div class="pw-gram"><b>Граматика:</b> ${esc(morphText(morphCode, morph))}</div>`);
-  if (lex.b?.length) {
+  if (info?.use) parts.push(info.use);
+  else if (lex.b?.length) {
     parts.push(`<p class="pw-row" style="margin-bottom:2px"><b>Във Верен се превежда като:</b></p>` +
       `<div class="pw-gloss-list">${lex.b.map(([w, n]) => `<span>${esc(w)}<small>${n}</small></span>`).join('')}</div>`);
   }
-  if (lex.n) parts.push(`<p class="pw-row">Среща се <b>${lex.n}</b> пъти в ${he ? 'Стария' : 'Новия'} завет.</p>`);
+  if (lex.n && !info?.use) parts.push(`<p class="pw-row">Среща се <b>${lex.n}</b> пъти в ${he ? 'Стария' : 'Новия'} завет.</p>`);
   if (lex.m || lex.k || lex.s || lex.g || lex.d || here) {
-    parts.push(`<details class="pw-more"><summary>Изходни речници – Strong, BDB, Abbott-Smith (англ.)</summary>` +
+    parts.push(`<details class="pw-more"><summary>Кратки речници – Strong, BDB, Abbott-Smith (англ.)</summary>` +
       (here ? `<p class="pw-row"><b>В този стих:</b> ${esc(here)}</p>` : '') +
       (lex.s || lex.g ? `<p class="pw-row"><b>Strong:</b> ${esc(lex.s || lex.g)}${lex.pr ? ` (${esc(lex.pr)})` : ''}</p>` : '') +
       (lex.d ? `<p class="pw-row"><b>Derivation:</b> ${linkStrongs(lex.d)}</p>` : '') +
       (lex.m ? `<div class="pw-meaning">${lex.m}</div>` : '') +
       (lex.k ? `<p class="pw-row"><b>KJV:</b> ${esc(lex.k)}</p>` : '') + `</details>`);
   }
+  if (info) parts.push(info.dict);
   return parts.join('');
 }
 
@@ -527,8 +572,8 @@ async function openOrig(vn, wi, si, opts = {}) {
   markPhrase(sc, vn, phHere.flatMap(p => p.slice(1)).filter(x => x !== wi));
   const [morph, lex, phAll, ...segLex] = await Promise.all([getMorph().catch(() => ({})), getLex(seg.st),
     phHere.length ? getPhrases().catch(() => []) : [], ...o.segs.map(s => getLex(s.st))]);
-  const info = sc.verses.get(vn);
-  const bgHere = (iv.a || []).map((x, j) => (x >= 0 && (x >> 3) === wi ? info?.toks[j]?.w : null)).filter(Boolean);
+  const vText = sc.verses.get(vn);
+  const bgHere = (iv.a || []).map((x, j) => (x >= 0 && (x >> 3) === wi ? vText?.toks[j]?.w : null)).filter(Boolean);
   const he = o.lang === 'he';
   const langLabel = he ? (o.aram ? 'арамейски' : 'еврейски') : 'гръцки';
   const origHtml = he
@@ -545,8 +590,9 @@ async function openOrig(vn, wi, si, opts = {}) {
   const nameKey = key.replace(/\+$/, '');
   const nm = /^N:/.test(lex?.p || '') || /\+$/.test(key) ? await geo.nameFor(nameKey, bi, sc.c, vn).catch(() => null) : null;
 
+  const info = key && lex ? await words.about(key).catch(() => null) : null;
   // 1. direct translation, and under it the literal meaning
-  html += `<section class="pw-sec"><h3>Директен превод</h3>${directHtml(lex)}${meaningHtml(lex, nm?.meaning)}`;
+  html += `<section class="pw-sec"><h3>Директен превод</h3>${directHtml(lex)}${meaningHtml(lex, nm?.meaning, info?.literal)}`;
   if (bgHere.length && !opts.bgWord) html += `<div class="pw-en"><b>Тук във Верен:</b> ${esc(bgHere.join(' '))}</div>`;
   if (opts.bgWord && bgHere.length > 1) html += `<div class="pw-en"><b>Тук във Верен:</b> ${esc(bgHere.join(' '))}</div>`;
   const concWord = (opts.bgWord || bgHere[0] || '').toLowerCase();
@@ -575,7 +621,7 @@ async function openOrig(vn, wi, si, opts = {}) {
     html += `<button class="btn ana-btn" data-ana-word="${esc(key)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20c3-9 6-13 9-13s6 4 9 13"/><path d="M7 20c2-5 3.5-7 5-7s3 2 5 7"/></svg>` +
       `Анализ: всички ${lex.n} места в Библията</button>`;
   }
-  html += `</section>`;
+  html += `</section>${info?.article || ''}`;
 
   // what the word or custom meant to the people of the time
   if (key) html += await history_.sectionHtml(key, (bi << 16) | (sc.c << 8) | vn, esc);
@@ -593,13 +639,14 @@ async function openOrig(vn, wi, si, opts = {}) {
   if (maybePlace) html += `<section class="pw-sec pw-place" id="pwPlace" hidden></section>`;
 
   // 2. how the Hebrew/Greek word is explained
-  html += `<section class="pw-sec"><h3>За ${he ? (o.aram ? 'арамейската' : 'еврейската') : 'гръцката'} дума</h3>${lexDetailHtml(lex, key, { morphCode: seg.mo, morph, here: cleanEn(o.en), form: seg.w || o.w })}</section>`;
+  html += `<section class="pw-sec"><h3>За ${he ? (o.aram ? 'арамейската' : 'еврейската') : 'гръцката'} дума</h3>${lexDetailHtml(lex, key, { morphCode: seg.mo, morph, here: cleanEn(o.en), form: seg.w || o.w, info })}</section>`;
   if (he) html += await gematriaHtml(o.segs.map(s => s.w).join(''), lex, key);
   // measures and money in today's units; the drawing of an object with building instructions
-  const [units, obj] = key ? await Promise.all([realia.unitsFor(key, bi, sc.c, vn).catch(() => []), realia.objectFor(key, bi, sc.c, vn).catch(() => null)]) : [[], null];
+  const [units, obj, gem] = key ? await Promise.all([realia.unitsFor(key, bi, sc.c, vn).catch(() => []), realia.objectFor(key, bi, sc.c, vn).catch(() => null), realia.stoneFor(key, bi, sc.c, vn).catch(() => null)]) : [[], null, null];
   const jTok = opts.ti != null ? opts.ti : (iv.a || []).findIndex(x => x >= 0 && (x >> 3) === wi);
-  const verseStr = (info?.toks || []).map(t => t.w).join(' ');
-  for (const u of units) html += await realia.unitHtml(u, { toks: info?.toks, j: jTok >= 0 ? jTok : null, verseText: verseStr, esc, key });
+  const verseStr = (vText?.toks || []).map(t => t.w).join(' ');
+  for (const u of units) html += await realia.unitHtml(u, { toks: vText?.toks, j: jTok >= 0 ? jTok : null, verseText: verseStr, esc, key });
+  if (gem) html += realia.stoneHtml(gem, esc);
   if (obj) html += `<section class="pw-sec pw-obj"><h3>Чертеж</h3><div class="pw-obj-name">${esc(obj.bg)}</div>` +
     `<button class="pw-obj-svg" data-realia="objects" data-realia-id="${esc(obj.id)}" aria-label="Отвори чертежа: ${esc(obj.bg)}">${drawObject(obj, esc)}</button>` +
     `<button class="btn ana-btn" data-realia="objects" data-realia-id="${esc(obj.id)}">Отвори чертежа и местата, където се споменава</button></section>`;
@@ -647,7 +694,7 @@ function openBg(vn, ti, anchor, scope) {
   selection = { v: vn, ti };
   const has = !!sc.il?.v?.[vn]?.w?.length;
   const html = `<div class="pw-none" id="popTitle"><span class="big">${esc(word)}</span>` +
-    (has ? 'Тази дума няма пряко съответствие в оригиналния текст – добавена е от преводача за яснота или заради българската граматика (напр. спомагателен глагол, член, предлог).'
+    (has ? 'За тази дума не е намерено пряко съответствие в оригиналния текст. Най-често такава дума е добавена от преводача за яснота или заради българската граматика (напр. спомагателен глагол, член, предлог); понякога превежда оригиналната дума заедно с друга дума до нея.'
          : 'За този стих няма данни от оригиналния текст.') +
     `</div>` + (has && !settings.il && sc.reader ? `<p class="pw-row"><span class="ref-link" data-act="il">Покажи оригинала дума по дума</span></p>` : '') +
     (word ? `<p class="pw-row"><span class="ref-link" data-conc="${esc(word.toLowerCase())}">Търси „${esc(word.toLowerCase())}“ в конкорданса</span></p>` : '');
@@ -659,11 +706,12 @@ async function openStrong(key) {
   const lex = await getLex(key);
   const morph = await getMorph().catch(() => ({}));
   const he = key[0] === 'H';
+  const info = lex ? await words.about(key).catch(() => null) : null;
   const html = (lex ? `<div class="pw-head"><span class="pw-orig ${he ? 'he' : 'gr'}" lang="${he ? 'he' : 'grc'}">${esc(lex.l || '')}</span></div>` : '') +
     `<div class="pw-sub"><span class="pw-lang">Речник</span>${lex?.x ? `<i>${esc(lex.x)}</i> · ` : ''}${esc(bareStrong(key))}</div>` +
-    (lex ? `<section class="pw-sec"><h3>Директен превод</h3>${directHtml(lex)}${meaningHtml(lex)}</section>` : '') +
+    (lex ? `<section class="pw-sec"><h3>Директен превод</h3>${directHtml(lex)}${meaningHtml(lex, null, info?.literal)}</section>${info?.article || ''}` : '') +
     await history_.sectionHtml(key, null, esc) +
-    `<section class="pw-sec"><h3>За ${he ? 'еврейската' : 'гръцката'} дума</h3>${lexDetailHtml(lex, key, { morph })}</section>` + (he && lex ? await gematriaHtml('', lex, key) : '');
+    `<section class="pw-sec"><h3>За ${he ? 'еврейската' : 'гръцката'} дума</h3>${lexDetailHtml(lex, key, { morph, info })}</section>` + (he && lex ? await gematriaHtml('', lex, key) : '');
   pushPop(html, { kind: 'lex' });
 }
 
@@ -720,32 +768,55 @@ function openPanel(id) {
   $('#navBackdrop').hidden = false;
   $(id).hidden = false;
   const f = $(id).querySelector('input, button:not([data-close])');
-  if (id === '#navPanel') { showBooks(); setTimeout(() => $('#jumpInput').focus({ preventScroll: true }), 30); }
+  if (id === '#navPanel') { $('#jumpInput').value = ''; showBooks(); setTimeout(() => $('#jumpInput').focus({ preventScroll: true }), 30); }
   else f?.focus({ preventScroll: true });
 }
 function closePanels() {
   $('#navBackdrop').hidden = true;
   $('#navPanel').hidden = true;
   $('#setPanel').hidden = true;
+  $('#chapPanel').hidden = true;
 }
+// the chapters of the book being read – nothing else
+function openChapters() {
+  const b = bookBy[cur.b];
+  if (!b) return;
+  if (b.chapters === 1) { toast(`${b.name} има само една глава`); return; }
+  $('#chapPanelTitle').textContent = b.name;
+  $('#chapPanelGrid').innerHTML = chapterButtons(b);
+  closePop();
+  $('#navBackdrop').hidden = false;
+  $('#chapPanel').hidden = false;
+  const on = $('#chapPanelGrid .cur');
+  on?.scrollIntoView({ block: 'center' });
+  on?.focus({ preventScroll: true });
+}
+const chapterButtons = b => Array.from({ length: b.chapters }, (_, i) =>
+  `<li><button data-chap="${i + 1}" data-book="${b.code}" class="${b.code === cur.b && i + 1 === cur.c ? 'cur' : ''}"${b.code === cur.b && i + 1 === cur.c ? ' aria-current="true"' : ''}>${i + 1}</button></li>`).join('');
 function showBooks(filter = null) {
+  $('#navPanel').classList.remove('in-book', 'searching');
+  if (!filter) $('#navSug').hidden = true;
+  $('#navTitle').textContent = 'Книги';
   $('#chapWrap').hidden = true;
   $('#bookGrid').hidden = false;
   const list = filter ? books.filter(b => filter.includes(b.code)) : books.filter(b => b.t === navTab);
   $('#tabOT').setAttribute('aria-selected', String(navTab === 'OT'));
   $('#tabNT').setAttribute('aria-selected', String(navTab === 'NT'));
-  $('#bookGrid').innerHTML = list.map(b => `<li><button data-book="${b.code}" class="${b.code === cur.b ? 'cur' : ''}">${esc(b.name)}<small>${b.chapters}</small></button></li>`).join('')
+  $('#bookGrid').innerHTML = list.map(b => `<li><button data-book="${b.code}" class="${b.code === cur.b ? 'cur' : ''}">${esc(b.name)}<small>${b.chapters} гл.</small></button></li>`).join('')
     || '<li style="grid-column:1/-1;color:var(--ink-3)">Няма намерена книга.</li>';
+  const on = $('#bookGrid .cur');
+  if (on) on.scrollIntoView({ block: 'center' }); else $('#navPanel .nav-body').scrollTop = 0;
 }
 function showChapters(code) {
   const b = bookBy[code];
   if (b.chapters === 1) { closePanels(); go(code, 1); return; }
+  $('#navPanel').classList.add('in-book');
+  $('#navTitle').textContent = b.name;
   $('#bookGrid').hidden = true;
   $('#chapWrap').hidden = false;
-  $('#chapTitle').textContent = b.name;
-  $('#chapGrid').innerHTML = Array.from({ length: b.chapters }, (_, i) =>
-    `<li><button data-chap="${i + 1}" data-book="${code}" class="${code === cur.b && i + 1 === cur.c ? 'cur' : ''}">${i + 1}</button></li>`).join('');
-  $('#chapGrid .cur, #chapGrid button')?.focus({ preventScroll: true });
+  $('#navPanel .nav-body').scrollTop = 0;
+  $('#chapGrid').innerHTML = chapterButtons(b);
+  ($('#chapGrid .cur') || $('#chapGrid button'))?.focus({ preventScroll: true });
 }
 
 // ---------------------------------------------------------------- toast
@@ -758,18 +829,16 @@ function toast(msg) {
 
 // ---------------------------------------------------------------- events
 function bind() {
-  $('#btnNav').onclick = () => openPanel('#navPanel');
-  $('#btnLoc').onclick = () => { openPanel('#navPanel'); if (cur.b) { navTab = bookBy[cur.b].t; showChapters(cur.b); } };
+  $('#btnNav').onclick = () => { if (cur.b) navTab = bookBy[cur.b].t; openPanel('#navPanel'); };
+  $('#btnLoc').onclick = openChapters;
   $('#btnSettings').onclick = () => openPanel('#setPanel');
   $('#btnAna').onclick = () => {
-    if (lastWord) return analysis.openWord(lastWord.key, lastWord);
-    const target = $('.verse.target') || $$('.verse').find(el => el.getBoundingClientRect().bottom > 70);
-    if (target) analysis.openVerse(cur.b, cur.c, +target.dataset.v);
+    analysis.openHere(lastWord && lastWord.b === cur.b && lastWord.c === cur.c ? lastWord : null);
   };
   $('#navBackdrop').onclick = closePanels;
   $$('[data-close]').forEach(b => (b.onclick = closePanels));
-  $('#btnPrev').onclick = $('#btnPrev2').onclick = () => step(-1);
-  $('#btnNext').onclick = $('#btnNext2').onclick = () => step(1);
+  $('#btnPrev').onclick = () => step(-1);
+  $('#btnNext').onclick = () => step(1);
   $('#btnIL').onclick = () => {
     settings.il = !settings.il; saveSettings(); applySettings(); rerenderIL();
     toast(settings.il ? 'Интерлинеарен изглед: вкл.' : 'Интерлинеарен изглед: изкл.');
@@ -783,24 +852,45 @@ function bind() {
     const bk = e.target.closest('[data-book]');
     if (bk) showChapters(bk.dataset.book);
   });
-  $('#jumpInput').addEventListener('input', e => {
-    const q = e.target.value.trim();
-    if (!q) return showBooks();
-    const m = /^(.*?)(\s+\d.*)?$/.exec(q);
-    showBooks(matchBooks(m[1], books));
+  $('#chapPanel').addEventListener('click', e => { const ch = e.target.closest('[data-chap]'); if (ch) { closePanels(); go(cur.b, +ch.dataset.chap); } });
+  // one box for books, references and words: „Йн. 3:16“ opens the place, any other word is searched in the whole Bible
+  const jump = $('#jumpInput');
+  const isPlace = q => /\d/.test(q) && !/^[hgхг]\s*\d/i.test(q);
+  const findWords = words.attach(jump, $('#navSug'), {
+    open: k => { closePanels(); analysis.openWord(k, null); },
+    places: q => { closePanels(); analysis.openConc(q); },
+    max: 5,
   });
-  $('#jumpForm').addEventListener('submit', e => {
+  jump.addEventListener('input', () => {
+    const q = jump.value.trim();
+    if (!q) return showBooks();
+    const found = matchBooks(/^(.*?)(\s+\d.*)?$/.exec(q)[1], books);
+    showBooks(found);
+    $('#navPanel').classList.add('searching');
+    $('#navPanel').classList.toggle('place', isPlace(q));          // a chapter or a verse: no words
+    $('#bookGrid').hidden = !found.length;
+    $('#navPanel .nav-body').scrollTop = 0;
+  });
+  $('#jumpForm').addEventListener('submit', async e => {
     e.preventDefault();
-    const r = parseJump($('#jumpInput').value, books);
-    if (r) { closePanels(); $('#jumpInput').value = ''; go(r.b, r.c, r.v); }
-    else toast('Не разпознах препратката');
+    const q = jump.value.trim();
+    if (!q) return;
+    const r = parseJump(q, books), openBook = () => { closePanels(); go(r.b, r.c, r.v); };
+    // a reference, a book or its abbreviation; then a word that stands in the text; then the beginning of a book's name
+    if (r && (isPlace(q) || bookFromAbbr(q))) return openBook();
+    const { found, exact, hits } = await findWords();
+    if (r && !exact) openBook();
+    else if (found) { closePanels(); analysis.openConc(q); }
+    else if (hits?.[0]) { closePanels(); analysis.openWord(hits[0].k, null); }
+    else toast('Няма такава книга, препратка или дума');
   });
 
   // settings controls
   for (const r of $$('input[name="theme"]')) {
     r.checked = r.value === settings.theme;
-    r.onchange = () => { settings.theme = r.value; saveSettings(); applySettings(); };
+    r.onchange = () => { settings.theme = r.value; saveSettings(); applySettings(); paintTheme(); };
   }
+  const paintTheme = bindTheme($, settings, () => { saveSettings(); applySettings(); });
   const fs = $('#fontSize');
   fs.value = settings.fs;
   fs.oninput = () => { settings.fs = +fs.value; saveSettings(); applySettings(); relayout(); };
@@ -813,7 +903,7 @@ function bind() {
 
   // reader interactions (event delegation)
   $('#reader').addEventListener('click', e => {
-    const w = e.target.closest('.w');
+    const w = e.target.closest('.w') || (e.target.closest('.ilw, .xr, .vn, .ref-link, a, button') || getSelection()?.toString() ? null : wordNear(e.clientX, e.clientY));
     if (w) {
       const vn = +w.closest('.verse').dataset.v, ti = +w.dataset.t;
       if (selection && selection.v === vn && selection.ti === ti && !pop.hidden) { closePop(); return; }
@@ -836,7 +926,16 @@ function bind() {
 
   // popover interactions
   $('#popClose').onclick = closePop;
-  $('#popBackdrop').onclick = closePop;
+  // with the sheet open a tap on another word goes straight to that word
+  $('#popBackdrop').onclick = e => {
+    const bd = $('#popBackdrop');
+    bd.hidden = true;
+    const el = document.elementFromPoint(e.clientX, e.clientY), ilw = el?.closest('.reader .ilw'), w = ilw ? null : wordNear(e.clientX, e.clientY);
+    bd.hidden = false;
+    if (ilw) openOrig(+ilw.closest('.verse').dataset.v, +ilw.dataset.w, null, { anchor: ilw });
+    else if (w && !w.classList.contains('sel')) pickWord(w);
+    else closePop();
+  };
   $('#popBack').onclick = popBackFn;
   $('#popPrev').onclick = () => stepWord(-1);
   $('#popNext').onclick = () => stepWord(1);
@@ -879,7 +978,7 @@ function bind() {
     if (!pop.hidden && popCtx?.kind === 'bg' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault(); stepWord(e.key === 'ArrowLeft' ? -1 : 1); return;
     }
-    if (pop.hidden && $('#navPanel').hidden && $('#setPanel').hidden) {
+    if (pop.hidden && $('#navPanel').hidden && $('#setPanel').hidden && $('#chapPanel').hidden) {
       if (e.key === 'ArrowLeft') step(-1);
       else if (e.key === 'ArrowRight') step(1);
       else if (e.key === 'i') $('#btnIL').click();
@@ -888,7 +987,7 @@ function bind() {
   document.addEventListener('click', e => {
     // use the path captured at dispatch: handlers may already have replaced the clicked node
     const path = e.composedPath();
-    const inside = path.includes(pop) || path.some(n => n instanceof Element && n.matches('.w, .ilw, .xr'));
+    const inside = path.includes(pop) || path.some(n => n instanceof Element && n.matches('.w, .ilw, .xr')) || (!!$('.w.sel') && !!wordNear(e.clientX, e.clientY));
     if (!pop.hidden && !isSheet() && !inside) closePop();
   });
   let rz, rw = innerWidth, rh = innerHeight;
@@ -905,8 +1004,10 @@ function bind() {
 const geo = createGeo(getJSON);
 const realia = createRealia(getJSON);
 const history_ = createHistory(getJSON);
+const text = createSearch(getJSON);
+const words = createWords(getJSON, () => books, esc, text);
 const analysis = createAnalysis({
-  geo, realia, drawObject,
+  geo, realia, drawObject, words, text, wordNear,
   NO_BG, $, esc, getJSON, getText, getIL, getLex, wordObj, stripCant, cleanTr, cleanEn, bareStrong, lexKey,
   renderTextWithWords, verseText, openBg, openOrig, closePop, go, directHtml, linkStrongs, tokenize,
   books: () => books,

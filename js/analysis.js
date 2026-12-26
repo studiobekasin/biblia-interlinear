@@ -1,8 +1,11 @@
 import { CONF, placeFacts, inCountry as inCountryOf } from './geo.js';
 import { routeColors, routeSvg, bounds } from './routes.js';
 import { createTree } from './tree.js';
+import { zoomHtml } from './icons.js';
+import { storyHtml, bindStory } from './story.js';
+import { createConc } from './conc.js';
 import { linkNote, fmtLen, fmtVol, fmtKg, fmtNum, fmtEur } from './realia.js';
-// Анализи: word concordance and verse cross-reference analysis, drawn as an
+// Анализи: the concordance of a word (conc.js) and verse cross-reference analysis, drawn as an
 // open book (Old Testament on the left page, New Testament on the right, one
 // tick per chapter) with rainbow arcs from the chosen word/verse to every place
 // it occurs or is referenced. Below the picture: the real places, concordance style.
@@ -12,9 +15,9 @@ const NS = 'http://www.w3.org/2000/svg';
 
 export function createAnalysis(api) {
   const { NO_BG, $, esc, getJSON, getText, getIL, getLex, wordObj, stripCant, cleanTr, cleanEn, bareStrong,
-    renderTextWithWords, verseText, openBg, openOrig, closePop, go, directHtml, lexKey, tokenize } = api;
+    renderTextWithWords, verseText, openBg, openOrig, closePop, go, directHtml, lexKey, tokenize, words: wordInfo } = api;
   const panel = $('#ana'), body = $('#anaBody'), backdrop = $('#anaBackdrop');
-  const state = { mode: 'word', word: null, verse: null, filter: null, lists: {}, conc: { q: '', exact: false, off: new Set(), topic: null, tes: '' } };
+  const state = { mode: 'conc', run: 0, word: null, verse: null, filter: null, lists: {} };
 
   // ---------- geometry of the book ----------
   let geo = null;
@@ -37,8 +40,9 @@ export function createAnalysis(api) {
   }
 
   /**
-   * targets: [{ bi, c, n, dir: 'up'|'down' }]   (n = how many hits in that chapter)
-   * source: { bi, c, label, sub }
+   * targets: [{ bi, c, n, dir: 'up'|'down', first }]   (n = how many hits in that chapter; first: the first mention)
+   * source: { bi, c, label, sub, first }
+   * Arcs spread from the source in rainbow order. The first mention has a colour that is not in the rainbow, and a star.
    */
   function bookSvg(source, targets) {
     const g = geometry();
@@ -52,8 +56,9 @@ export function createAnalysis(api) {
     }).join('');
     const sorted = [...targets].sort((a, b) => Math.abs(g.x(a.bi, a.c) - sx) - Math.abs(g.x(b.bi, b.c) - sx));
     const N = sorted.length;
-    // rainbow: colour by arc order (nearest = red … farthest = violet)
-    const hueAt = i => Math.round((N > 1 ? i / (N - 1) : 0) * 285);
+    // rainbow: colour by arc order (nearest = red … farthest = blue-violet); magenta is kept for the first mention
+    const hueAt = i => Math.round(8 + (N > 1 ? i / (N - 1) : 0) * 257);
+    const star = (x, y, r) => 'M' + Array.from({ length: 10 }, (_, i) => { const a = i * Math.PI / 5 - Math.PI / 2, q = i % 2 ? r * 0.44 : r; return (x + q * Math.cos(a)).toFixed(1) + ' ' + (y + q * Math.sin(a)).toFixed(1); }).join('L') + 'z';
     const arcs = sorted.map((t, i) => {
       const tx = g.x(t.bi, t.c);
       const H = hueAt(i);
@@ -63,11 +68,19 @@ export function createAnalysis(api) {
       const cy = down ? y0 + 2 * h : y0 - 2 * h;
       const d = `M${sx.toFixed(1)},${y0} Q${((sx + tx) / 2).toFixed(1)},${cy.toFixed(1)} ${tx.toFixed(1)},${y0}`;
       const delay = (0.12 + (N > 1 ? i / (N - 1) : 0) * Math.min(1.5, 0.25 + N * 0.05)).toFixed(2);
-      const w = (0.9 + Math.min(3.2, Math.log2(1 + t.n))).toFixed(2);
+      const w = t.first ? 4.6 : (0.9 + Math.min(3.2, Math.log2(1 + t.n))).toFixed(2);
+      const color = t.first ? 'var(--first)' : `hsl(${H} 88% var(--arc-l))`;
       const name = g.books[t.bi].name + (t.par ? ' · ' + t.par : '');
-      return `<path class="arc${t.par ? ' par' : ''}" pathLength="1" d="${d}" stroke-width="${w}" style="--d:${delay}s;stroke:hsl(${H} 88% var(--arc-l))" data-bi="${t.bi}" data-c="${t.c}"><title>${esc(name)} ${t.c}${t.n > 1 ? ' · ' + t.n + '×' : ''}</title></path>` +
-        `<circle class="dot" cx="${tx.toFixed(1)}" cy="${y0}" r="${(1.6 + Math.min(3, Math.log2(1 + t.n) * 0.8)).toFixed(1)}" style="--d:${(+delay + 0.5).toFixed(2)}s;fill:hsl(${H} 88% var(--arc-l))" data-bi="${t.bi}" data-c="${t.c}"><title>${esc(name)} ${t.c}</title></circle>`;
-    }).join('');
+      return `<path class="arc${t.par ? ' par' : ''}${t.first ? ' first' : ''}" pathLength="1" d="${d}" stroke-width="${w}" style="--d:${t.first ? 0.1 : delay}s;stroke:${color}" data-bi="${t.bi}" data-c="${t.c}"><title>${esc(name)} ${t.c}${t.n > 1 ? ' · ' + t.n + '×' : ''}</title></path>` +
+        `<circle class="dot" cx="${tx.toFixed(1)}" cy="${y0}" r="${(1.6 + Math.min(3, Math.log2(1 + t.n) * 0.8)).toFixed(1)}" style="--d:${(+delay + 0.5).toFixed(2)}s;fill:${color}" data-bi="${t.bi}" data-c="${t.c}"><title>${esc(name)} ${t.c}</title></circle>`;
+    });
+    // the first mention is drawn over the others
+    const fi = sorted.findIndex(t => t.first);
+    if (fi >= 0) arcs.push(...arcs.splice(fi, 1));
+    const F = source?.first ? source : fi >= 0 ? sorted[fi] : null;
+    const fx = F && g.x(F.bi, F.c);
+    const firstSvg = F ? `<g class="first-mark" style="--d:.6s"><path class="star" d="${star(fx, y0, source.first ? 11 : 9.5)}" data-bi="${F.bi}" data-c="${F.c}"><title>Първо споменаване: ${esc(g.books[F.bi].name)} ${F.c}</title></path>` +
+      `<text x="${fx.toFixed(1)}" y="${y0 + 27}" text-anchor="${fx < 120 ? 'start' : fx > 880 ? 'end' : 'middle'}"${fx < 120 ? ' dx="-9"' : ''}>първо</text></g>` : '';
     const lines = [];
     for (let y = 104; y < 392; y += 24) {
       lines.push(`<line x1="62" x2="466" y1="${y}" y2="${y}"/><line x1="534" x2="938" y1="${y}" y2="${y}"/>`);
@@ -75,13 +88,10 @@ export function createAnalysis(api) {
     const lx = sx < 500 ? 268 : 732;                       // the name stands at the foot of its own page, clear of the arcs
     const label = source ? `<g class="src" style="--d:.05s">
         <circle class="src-glow" cx="${sx.toFixed(1)}" cy="${y0}" r="13"/>
-        <circle class="src-dot" cx="${sx.toFixed(1)}" cy="${y0}" r="6"/>
+        ${source.first ? '' : `<circle class="src-dot" cx="${sx.toFixed(1)}" cy="${y0}" r="7"/>`}
         <text class="src-label ${source.cls || ''}" x="${lx.toFixed(1)}" y="378" text-anchor="middle">${esc(source.label)}</text>
         ${source.sub ? `<text class="src-sub" x="${lx.toFixed(1)}" y="394" text-anchor="middle">${esc(source.sub)}</text>` : ''}
       </g>` : '';
-    // „you are here“: the place the reader came from
-    const hx = source?.here ? g.x(source.here.bi, source.here.c) : null;
-    const hereSvg = hx == null ? '' : `<g class="here"><circle cx="${hx.toFixed(1)}" cy="${y0}" r="8"/><title>Избраното място: ${esc(refLabel(source.here.bi, source.here.c, source.here.v))}</title></g>`;
     const arcOp = N > 300 ? 0.28 : N > 120 ? 0.42 : N > 40 ? 0.62 : 0.85;
     return `<svg class="book-svg" viewBox="0 0 1000 440" role="img" aria-label="Карта на местата в Библията" style="--arc-op:${arcOp}">
       <defs>
@@ -96,14 +106,15 @@ export function createAnalysis(api) {
         <text class="pg-title" x="268" y="86" text-anchor="middle">СТАР ЗАВЕТ</text>
         <text class="pg-title" x="732" y="86" text-anchor="middle">НОВ ЗАВЕТ</text>
         <g class="strips">${strips}</g>
-        <g class="arcs">${arcs}</g>
-        ${hereSvg}${label}
+        <g class="arcs">${arcs.join('')}</g>
+        ${label}${firstSvg}
       </g>
     </svg>`;
   }
 
   // the picture with its „play again“ button; the drawing starts the moment it is on the page
-  const figureHtml = (source, targets) => `<div class="ana-figure">${bookSvg(source, targets)}<button class="btn sm fig-replay" data-fig-replay>▶ Отново</button></div>`;
+  const figureHtml = (source, targets, legend = '') => `<div class="ana-figure">${bookSvg(source, targets)}<button class="btn sm fig-replay" data-fig-replay>▶ Отново</button></div>${legend ? `<p class="fig-legend">${legend}</p>` : ''}`;
+  const RAIN = '<span><i class="lg-rain"></i>близки → далечни места</span>';
 
   // ---------- helpers ----------
   const unpackWord = x => ({ bi: x >>> 24, c: (x >>> 16) & 255, v: (x >>> 8) & 255, wi: x & 255 });
@@ -168,16 +179,20 @@ export function createAnalysis(api) {
     const iv = il?.v?.[loc.v];
     const el = document.createElement('article');
     el.className = 'cc';
-    el.dataset.v = loc.v;
+    el.dataset.v = loc.v; el.dataset.c = loc.c;
+    // the original words behind the wanted Bulgarian forms
+    const wis = opts.wi != null && !opts.bare ? [opts.wi] : [], hits = [];
+    if (opts.at) toks.forEach((tk, j) => { if (!opts.at.has(j)) return; hits.push(j); const a = iv?.a?.[j]; if (a >= 0 && !wis.includes(a >> 3)) wis.push(a >> 3); });
     let top = `<div class="cc-top"><a class="cc-ref" data-go="${esc(JSON.stringify({ b: b.code, c: loc.c, v: loc.v }))}">${esc(refLabel(loc.bi, loc.c, loc.v))}</a>`;
-    if (opts.wi != null && iv?.w?.[opts.wi]) {
-      const o = wordObj(iv.w[opts.wi], il.l);
+    for (const wi of wis) if (iv?.w?.[wi]) {
+      const o = wordObj(iv.w[wi], il.l);
       const he = o.lang === 'he';
-      top += `<span class="cc-orig ${he ? 'he' : 'gr'}" lang="${he ? 'he' : 'grc'}" data-w="${opts.wi}" role="button" tabindex="0">${esc(he ? stripCant(o.w) : o.w)}</span>` +
-        `<span class="cc-tr">${esc(cleanTr(o.tr))}</span><span class="cc-en">${esc(cleanEn(o.en))}</span>`;
+      top += `<span class="cc-orig ${he ? 'he' : 'gr'}" lang="${he ? 'he' : 'grc'}" data-w="${wi}" role="button" tabindex="0">${esc(he ? stripCant(o.w) : o.w)}</span>` +
+        `<span class="cc-tr">${esc(cleanTr(o.tr))}</span>${wis.length === 1 ? `<span class="cc-en">${esc(cleanEn(o.en))}</span>` : ''}`;
     }
     top += `</div>`;
     el.innerHTML = top + `<p class="cc-text">${html}</p>` + (opts.origLine ? origLine(iv, il?.l, opts.wi) : '');
+    for (const j of hits) el.querySelector(`.cc-text .w[data-t="${j}"]`)?.classList.add('hit');
     if (opts.wi != null && iv?.a) {
       // highlight only the Bulgarian words for the analysed lemma (not e.g. the "и" of a prefix)
       const o = iv.w[opts.wi] ? wordObj(iv.w[opts.wi], il.l) : null;
@@ -211,131 +226,20 @@ export function createAnalysis(api) {
       counts.map(([bi, n]) => `<button class="bchip" data-filter="${bi}">${esc(bookAt(bi).name)} <b>${n}</b></button>`).join('') + `</div>`;
   }
 
-  // ---------- word analysis ----------
-  // Of the matching words in the other Testament, prefer the one Veren renders like the clicked word
-  // (Gen 1:1 „начало“ → ἀρχή, not ἀπαρχή „първи плодове“); otherwise the strongest match.
-  const lw = w => (w || '').toLowerCase().replace(/[^а-яѝ]/g, '');
-  // shared beginning of two words, relative to the longer one: начало/началото .75, начало/началник .63
-  const likeness = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return i >= 3 ? i / Math.max(a.length, b.length) : 0; };
-  function pickParallel(pls, src) {
-    const here = (src?.bg || []).map(lw).filter(w => w.length > 2);
-    if (!here.length) return 0;
-    const simOf = p => { const words = (p[5] || '').split(',').map(lw); return Math.max(0, ...here.flatMap(h => words.map((w, j) => likeness(h, w) - j * 0.02))); };
-    // the strongest match stays unless it does not fit how Veren renders the word here
-    if (simOf(pls[0]) >= 0.6) return 0;
-    let best = 0, bestSim = 0.5;
-    pls.forEach((p, i) => { const sim = simOf(p); if (sim > bestSim + 1e-9) { best = i; bestSim = sim; } });
-    return best;
-  }
-  async function openWord(key, src) {
-    state.mode = 'word';
-    state.filter = null;
-    if (key) state.word = { key: normKey(key), src: src || null, par: null };
-    if (!state.word) return openVerse();
-    show();
-    setTabs();
-    const { key: k } = state.word;
-    body.innerHTML = '<div class="loading">Анализиране…</div>';
-    const [lex, all] = await Promise.all([getLex(k), concordance(k)]);
-    if (state.mode !== 'word' || state.word.key !== k) return;
-    const s = state.word.src;
-    const he = k[0] === 'H';
-    // the matching word of the other Testament (Hebrew ↔ Greek)
-    const pls = lex?.pl || [];
-    if (state.word.par == null || state.word.par >= pls.length) state.word.par = pls.length ? pickParallel(pls, s) : -1;
-    const P = state.word.par >= 0 ? pls[state.word.par] : null;
-    const parAll = P ? await concordance(P[0]) : [];
-    if (state.mode !== 'word' || state.word.key !== k) return;
-    const otherT = he ? 'Новия завет' : 'Стария завет';
-    const g = geometry();
-    // the arcs always branch out from the first mention in the Bible; the place the reader came from is only marked
-    let source = null, here = null;
-    const first = all[0], cls = he ? 'he' : 'gr';
-    if (s) { const bi = g.books.findIndex(b => b.code === s.b); if (bi >= 0) here = { bi, c: s.c, v: s.v }; }
-    if (first) source = { bi: first.bi, c: first.c, label: lex?.l || k, sub: 'първо споменаване: ' + refLabel(first.bi, first.c, first.v), cls };
-    else if (here) source = { bi: here.bi, c: here.c, label: lex?.l || k, sub: refLabel(here.bi, here.c, here.v), cls };
-    const atFirst = here && first && here.bi === first.bi && here.c === first.c && here.v === first.v;
-    if (source && here && !atFirst) source.here = here;
-    const goLink = r => `<a class="ref-link" data-go="${esc(JSON.stringify({ b: bookAt(r.bi).code, c: r.c, v: r.v }))}">${esc(refLabel(r.bi, r.c, r.v))}</a>`;
-    const others = all.filter(r => !(source && r.bi === source.bi && r.c === source.c));
-    const targets = [...byChapter(others, 'up'), ...byChapter(parAll, 'down', P ? P[3] : '')];
-    const counts = bookCounts([...all, ...parAll]);
-    const chapters = new Set(all.map(r => r.bi * 256 + r.c)).size;
-    state.items = all;
-    state.parItems = parAll;
-    state.parKey = P ? P[0] : null;
-    state.lists = {};
-    const SRC = { lxx: 'Септуагинта', orig: 'същата дума', bg: 'еднакъв превод във Верен' };
-    const parHtml = pls.length ? `
-        <div class="al-par"><h3>Съответна дума в ${otherT}</h3><div class="par-chips">${pls.map(([pk, , src, l, x, bgw, n], i) =>
-          `<button class="pchip${i === state.word.par ? ' on' : ''}" data-par="${i}" aria-pressed="${i === state.word.par}"><span class="${pk[0] === 'H' ? 'he' : 'gr'}" lang="${pk[0] === 'H' ? 'he' : 'grc'}">${esc(l)}</span>` +
-          `<i>${esc(x)}</i><span class="pc-bg">${esc((bgw || '').split(',')[0])}</span><span class="pc-n">${n}×</span><small>${SRC[src] || ''}</small></button>`).join('')}</div>` +
-          (P ? `<p class="par-open"><span class="strong-link" data-strong="${esc(P[0])}">Пълен анализ на ${esc(P[3])} →</span></p>` : '') + `</div>` : '';
-    body.innerHTML = `
-      ${figureHtml(source, targets)}
-      <section class="ana-lemma">
-        <div class="al-orig ${he ? 'he' : 'gr'}" lang="${he ? 'he' : 'grc'}">${esc(lex?.l || k)}</div>
-        <div class="al-meta"><span class="pw-lang">${he ? 'еврейски / арамейски' : 'гръцки'}</span><i>${esc(lex?.x || lex?.xs || '')}</i> · <span class="strong-link" data-strong="${esc(k)}">${esc(bareStrong(k))}</span></div>
-        <div class="al-cols">
-          <div><h3>Директен превод</h3>${directHtml(lex)}</div>
-          <div><h3>Буквално значение</h3><p class="al-def">${lex?.bg ? esc(lex.bg) : lex ? NO_BG(lex) : ''}</p>${lex?.bd ? `<p class="al-der"><b>Произход:</b> ${api.linkStrongs(lex.bd)}</p>` : ''}</div>
-        </div>
-      </section>
-      ${parHtml}
-      <p class="ana-stat">${P ? '<span class="leg up"></span>' : ''}<b>${all.length}</b> ${all.length === 1 ? 'място' : 'места'} · <b>${new Set(all.map(r => r.bi)).size}</b> ${new Set(all.map(r => r.bi)).size === 1 ? 'книга' : 'книги'} · <b>${chapters}</b> ${chapters === 1 ? 'глава' : 'глави'}` +
-        (P ? ` &nbsp; <span class="leg down"></span>${esc(P[3])} в ${otherT}: <b>${parAll.length}</b> ${parAll.length === 1 ? 'място' : 'места'}` : '') + `</p>
-      ${first ? `<p class="ana-first"><b>Първо споменаване:</b> ${goLink(first)}${atFirst ? ' – това е избраното място' : here ? ` &nbsp;·&nbsp; <span class="leg-here"></span><b>Избрано място:</b> ${goLink(here)}` : ''}. Дъгите тръгват от първото място и се разклоняват към останалите.</p>` : ''}
-      ${chipsHtml(counts)}
-      <div class="${P ? 'cc-cols' : ''}">
-        <div><h3 class="cc-h">Конкорданс <small>– всички места, където стои ${esc(lex?.l || k)}</small></h3>
-        <div class="cc-list" id="ccWord"></div>
-        <button class="btn more" id="ccWordMore" hidden></button></div>
-        ${P ? `<div><h3 class="cc-h">В ${otherT} <small>– ${esc(P[3])} (${esc((P[5] || '').split(',')[0])})</small></h3>
-        <div class="cc-list" id="ccPar"></div>
-        <button class="btn more" id="ccParMore" hidden></button></div>` : ''}
-      </div>
-      ${P ? `<p class="ana-note">Съответствието между двата завета е по Септуагинта – гръцкия превод на Стария завет, от който апостолите цитират (речник на Abbott-Smith), потвърдено с това как Верен превежда двете думи. Горе: същата дума · долу: съответната дума в ${otherT}.</p>` : ''}`;
-    await renderFiltered();
-  }
-
+  // the lists of the verse page, for one book or chapter or for all
   async function renderFiltered() {
-    if (state.mode === 'conc') return concList();
-    if (state.mode === 'word') {
-      const pick = arr => state.filter == null ? arr : arr.filter(r => r.bi === state.filter.bi && (state.filter.c == null || r.c === state.filter.c));
-      state.lists = {};
-      // each item carries its own word index
-      for (const [id, arr, key] of [['ccWord', state.items, state.word.key], ['ccPar', state.parItems || [], state.parKey]]) {
-        const list = $('#' + id), more = $('#' + id + 'More');
-        if (!list) continue;
-        const items = pick(arr);
-        list.innerHTML = '';
-        more.onclick = () => fillWordList(list, items, more, key);
-        await fillWordList(list, items, more, key);
-        if (!items.length) list.innerHTML = '<p class="cc-empty">Няма в тази книга.</p>';
-      }
-    } else {
-      for (const [id, items] of [['ccOut', state.out], ['ccIn', state.inc], ['ccNear', state.near]]) {
-        const list = $('#' + id), more = $('#' + id + 'More');
-        if (!list) continue;
-        const f = state.filter == null ? items : items.filter(r => r.bi === state.filter.bi && (state.filter.c == null || r.c === state.filter.c));
-        list.innerHTML = '';
-        delete state.lists[id];
-        more.onclick = () => fillList(list, f, { shared: true }, more);
-        await fillList(list, f, { shared: true }, more);
-        if (!f.length) list.innerHTML = '<p class="cc-empty">Няма.</p>';
-      }
+    const run = state.run;
+    for (const [id, items] of [['ccOut', state.out], ['ccIn', state.inc], ['ccNear', state.near]]) {
+      const list = $('#' + id), more = $('#' + id + 'More');
+      if (!list) continue;
+      const f = state.filter == null ? items : items.filter(r => r.bi === state.filter.bi && (state.filter.c == null || r.c === state.filter.c));
+      list.innerHTML = '';
+      delete state.lists[id];
+      more.onclick = () => fillList(list, f, { shared: true }, more);
+      await fillList(list, f, { shared: true }, more);
+      if (gone(run)) return;
+      if (!f.length) list.innerHTML = '<p class="cc-empty">Няма.</p>';
     }
-  }
-  async function fillWordList(list, items, more, key) {
-    const st = state.lists[list.id] || (state.lists[list.id] = { shown: 0 });
-    const slice = items.slice(st.shown, st.shown + PAGE);
-    st.shown += slice.length;
-    more.disabled = true;
-    const els = await Promise.all(slice.map(loc => renderEntry(loc, { wi: loc.wi, key: loc.key || key }).catch(() => null)));
-    for (const e of els) if (e) list.appendChild(e);
-    const rest = items.length - st.shown;
-    more.hidden = rest <= 0; more.disabled = false;
-    more.textContent = `Покажи още (${rest})`;
   }
 
   // ---------- verse analysis ----------
@@ -388,18 +292,15 @@ export function createAnalysis(api) {
   }
 
   async function openVerse(b, c, v) {
-    state.mode = 'verse';
     if (b) state.verse = { b, c, v };
-    if (!state.verse) { const s = state.word?.src || api.here(); state.verse = { b: s.b, c: s.c, v: s.v }; }
-    show();
-    setTabs();
-    state.filter = null;
+    if (!state.verse) state.verse = readerVerse();
+    const run = begin('verse');
     const at = state.verse, { b: vb, c: vc, v: vv } = at;
     body.innerHTML = '<div class="loading">Анализиране…</div>';
     const g = geometry();
     const bi = g.books.findIndex(x => x.code === vb);
     const [{ out, inc }, entry, words] = await Promise.all([xrefs(vb, vc, vv), renderEntry({ bi, c: vc, v: vv }, { origLine: true }), sourceWords(bi, vc, vv)]);
-    if (state.mode !== 'verse' || state.verse !== at) return;
+    if (gone(run)) return;
     const self = (bi << 16) | (vc << 8) | vv, known = new Set([...out, ...inc].map(r => (r.bi << 16) | (r.c << 8) | r.v));
     const near = closest(words, self, known);
     Object.assign(state, { out, inc, near, src: words, lists: {} });
@@ -415,7 +316,7 @@ export function createAnalysis(api) {
         <select name="v" aria-label="Стих">${Array.from({ length: bk.verses[vc - 1] }, (_, i) => `<option${i + 1 === vv ? ' selected' : ''}>${i + 1}</option>`).join('')}</select>
         <button type="button" class="btn sm" data-vs-step="1" aria-label="Следващ стих">›</button></form>
       <p class="vs-what"><b>Какво показва „Стих“:</b> с кои други места в Библията е свързан този стих – кои стихове посочва изданието „Верен“ към него, кои сочат обратно към него и кои са най-близки по еврейските и гръцките думи.</p>
-      ${figureHtml({ bi, c: vc, label: refLabel(bi, vc, vv), sub: none ? 'дъги: най-близките по думи' : 'горе: препраща към · долу: споменат в', cls: 'ref' }, targets)}
+      ${figureHtml({ bi, c: vc, label: refLabel(bi, vc, vv), sub: none ? 'дъги: най-близките по думи' : 'горе: препраща към · долу: споменат в', cls: 'ref' }, targets, `<span><i class="lg-here"></i><b>Избраният стих:</b> ${esc(refLabel(bi, vc, vv))}</span>${targets.length > 1 ? RAIN : ''}`)}
       <p class="ana-stat">${none ? `Верен няма препратки за този стих. Дъгите показват <b>${near.length}</b> стиха, най-близки по думите на оригинала.` : `<span class="leg up"></span>Препраща към <b>${out.length}</b> ${out.length === 1 ? 'стих' : 'стиха'} ·
         <span class="leg down"></span>Споменат в <b>${inc.length}</b> ${inc.length === 1 ? 'стих' : 'стиха'} · Близки по думи: <b>${near.length}</b>`}</p>
       <section class="ana-verse"><div id="anaVerseEntry"></div>
@@ -439,176 +340,7 @@ export function createAnalysis(api) {
     await renderFiltered();
   }
 
-  // ---------- Bulgarian concordance (Конкорданс) ----------
-  // Word forms of the Veren text → verses (data/bgc/<first letter>.json), plus topics (data/topics.json).
-  const letterOf = w => (/^[а-яѝ]/.test(w[0]) ? w[0] : '_');
-  const decode = arr => { let acc = 0; return arr.slice(1).map(d => (acc += d)); };
-  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const short = (bi, c, v) => `${bookAt(bi).abbr || bookAt(bi).name} ${c}:${v}`;
-
-  async function openConc(q, opts = {}) {
-    state.mode = 'conc';
-    show();
-    setTabs();
-    const C = state.conc;
-    if (q != null) Object.assign(C, { q: q.trim().toLowerCase(), exact: !!opts.exact, off: new Set(), topic: null, tes: '' });
-    if (opts.topic != null) Object.assign(C, { q: '', topic: opts.topic, off: new Set(), tes: '' });
-    state.filter = null;
-    const [idx, topics] = await Promise.all([getJSON('data/bgc/index.json'), getJSON('data/topics.json').catch(() => [])]);
-    body.innerHTML = `
-      <section class="conc">
-        <form class="conc-form" id="concForm" role="search" autocomplete="off">
-          <div class="conc-in"><input id="concQ" type="search" enterkeyhint="search" spellcheck="false" placeholder="Дума от текста – напр. любов, благодат, Ерусалим" value="${esc(C.q)}" aria-label="Дума за търсене">
-          <div class="conc-sug" id="concSug" role="listbox" hidden></div></div>
-          <div class="seg conc-mode" role="radiogroup" aria-label="Форми">
-            <label title="всички думи, които започват така: любов, любовта, любовите…"><input type="radio" name="cm" value="all"${C.exact ? '' : ' checked'}> Всички форми</label>
-            <label title="само точно тази форма"><input type="radio" name="cm" value="exact"${C.exact ? ' checked' : ''}> Точна форма</label>
-          </div>
-          <button class="btn" type="submit">Търси</button>
-        </form>
-        <div id="concRes"></div>
-        <details class="conc-topics"${C.q || C.topic != null ? '' : ' open'}><summary>Теми <small>– търсене по смисъл, чрез еврейските и гръцките думи</small></summary>
-          <div class="tchips">${topics.map((t, i) => `<button class="tchip${i === C.topic ? ' on' : ''}" data-ctopic="${i}" title="${esc(t.d)}">${esc(t.t)}</button>`).join('')}</div></details>
-        <details class="conc-func"><summary>Служебни думи <small>(${idx.func.length}) – съюзи, предлози, частици, местоимения, спомагателни глаголи</small></summary>
-          <p class="cf-note">Те също се търсят, но обикновено не носят смисъла на стиха.</p>
-          <div class="fchips">${idx.func.map(([w, n]) => `<button class="fchip" data-cq="${esc(w)}" data-exact="1">${esc(w)} <b>${n}</b></button>`).join('')}</div></details>
-        <p class="ana-note">Конкордансът обхваща целия текст на Верен: ${idx.tokens.toLocaleString('bg-BG')} думи в ${idx.verses.toLocaleString('bg-BG')} стиха, ${idx.forms.toLocaleString('bg-BG')} различни форми.</p>
-      </section>`;
-    const form = $('#concForm'), input = $('#concQ'), sug = $('#concSug');
-    form.onsubmit = e => { e.preventDefault(); sug.hidden = true; openConc(input.value, { exact: form.cm.value === 'exact' }); };
-    form.querySelectorAll('input[name=cm]').forEach(r => r.onchange = () => { if (input.value.trim()) form.requestSubmit(); });
-    let timer = 0;
-    input.oninput = () => { clearTimeout(timer); timer = setTimeout(() => suggest(input.value, sug), 110); };
-    input.onkeydown = e => {
-      if (e.key === 'ArrowDown' && !sug.hidden) { e.preventDefault(); sug.querySelector('button')?.focus(); }
-      if (e.key === 'Escape' && !sug.hidden) { e.stopPropagation(); sug.hidden = true; }
-    };
-    sug.onkeydown = e => {
-      const b = document.activeElement;
-      if (e.key === 'ArrowDown') { e.preventDefault(); b.nextElementSibling?.focus(); }
-      if (e.key === 'ArrowUp') { e.preventDefault(); (b.previousElementSibling || input).focus(); }
-      if (e.key === 'Escape') { e.stopPropagation(); sug.hidden = true; input.focus(); }
-    };
-    if (!C.q && C.topic == null) { setTimeout(() => input.focus(), 50); return; }
-    await concRun();
-  }
-
-  async function suggest(raw, sug) {
-    const q = raw.trim().toLowerCase();
-    if (!q) { sug.hidden = true; return; }
-    const L = await getJSON(`data/bgc/${letterOf(q)}.json`).catch(() => ({}));
-    const list = Object.entries(L).filter(([w]) => w.startsWith(q)).sort((a, b) => b[1][0] - a[1][0]);
-    if (!list.length) { sug.innerHTML = '<p class="cs-none">Няма такава дума в текста.</p>'; sug.hidden = false; return; }
-    const tot = list.reduce((a, x) => a + x[1][0], 0);
-    sug.innerHTML = (list.length > 1 ? `<button type="button" data-cq="${esc(q)}">Всички форми с „${esc(q)}…“ <b>${list.length} форми · ${tot}×</b></button>` : '') +
-      list.slice(0, 10).map(([w, a]) => `<button type="button" data-cq="${esc(w)}" data-exact="1">${esc(w)} <b>${a[0]}×</b></button>`).join('');
-    sug.hidden = false;
-  }
-
-  // forms the query stands for (all forms starting with it, or the exact form), minus those switched off
-  async function concForms() {
-    const C = state.conc;
-    const L = await getJSON(`data/bgc/${letterOf(C.q)}.json`).catch(() => ({}));
-    const all = C.exact ? (L[C.q] ? [[C.q, L[C.q]]] : []) : Object.entries(L).filter(([w]) => w.startsWith(C.q)).sort((a, b) => b[1][0] - a[1][0]);
-    return all;
-  }
-
-  async function concRun() {
-    const C = state.conc, res = $('#concRes');
-    if (!res) return;
-    res.innerHTML = '<div class="loading">Търсене…</div>';
-    let items = [], head = '', subChips = '', kind;
-    if (C.topic != null) {
-      kind = 'topic';
-      const t = (await getJSON('data/topics.json'))[C.topic];
-      const on = t.w.filter(w => !C.off.has(w[0]));
-      const lists = await Promise.all(on.map(w => concordance(w[0]).then(l => l.map(r => ({ ...r, key: w[0] })))));
-      items = lists.flat().sort((a, b) => (a.bi - b.bi) || (a.c - b.c) || (a.v - b.v) || (a.wi - b.wi));
-      head = `<h3 class="conc-h">Тема: ${esc(t.t)} <small>– ${esc(t.d)}</small></h3>`;
-      subChips = `<div class="cforms">${t.w.map(([k, l, x, bg, n]) =>
-        `<button class="cform${C.off.has(k) ? '' : ' on'}" data-cform="${esc(k)}" aria-pressed="${!C.off.has(k)}"><span class="${k[0] === 'H' ? 'he' : 'gr'}" lang="${k[0] === 'H' ? 'he' : 'grc'}">${esc(l)}</span> ${esc(bg.split(',')[0])} <b>${n}</b></button>`).join('')}</div>`;
-    } else {
-      kind = 'word';
-      const forms = await concForms();
-      if (!forms.length) { res.innerHTML = `<p class="cc-empty">Думата „${esc(C.q)}“ не се среща в текста на Верен.</p>`; return; }
-      const on = forms.filter(([w]) => !C.off.has(w));
-      const byVerse = new Map();
-      for (const [w, a] of on) for (const id of decode(a)) { if (!byVerse.has(id)) byVerse.set(id, new Set()); byVerse.get(id).add(w); }
-      items = [...byVerse.entries()].sort((a, b) => a[0] - b[0]).map(([id, set]) => ({ bi: id >>> 16, c: (id >>> 8) & 255, v: id & 255, forms: set }));
-      const occ = on.reduce((a, x) => a + x[1][0], 0);
-      head = `<h3 class="conc-h">„${esc(C.q)}${C.exact ? '' : '…'}“ <small>– ${C.exact ? 'точна форма' : plural(forms.length, 'форма', 'форми')}, ${occ} пъти</small></h3>`;
-      if (forms.length > 1) subChips = `<div class="cforms">${forms.slice(0, 60).map(([w, a]) =>
-        `<button class="cform${C.off.has(w) ? '' : ' on'}" data-cform="${esc(w)}" aria-pressed="${!C.off.has(w)}">${esc(w)} <b>${a[0]}</b></button>`).join('')}${forms.length > 60 ? `<span class="cf-more">+ още ${forms.length - 60} форми – уточнете думата</span>` : ''}</div>`;
-    }
-    const ot = items.filter(r => bookAt(r.bi).t === 'OT').length, nt = items.length - ot;
-    const shown = C.tes ? items.filter(r => bookAt(r.bi).t === C.tes) : items;
-    state.items = shown;
-    state.concKind = kind;
-    const counts = bookCounts(shown);
-    const unit = kind === 'topic' ? ['място', 'места'] : ['стих', 'стиха'];
-    res.innerHTML = `${head}${subChips}
-      <div class="seg tes" role="radiogroup" aria-label="Завет">
-        <label><input type="radio" name="tes" data-tes=""${C.tes ? '' : ' checked'}> Цялата Библия <b>${items.length}</b></label>
-        <label><input type="radio" name="tes" data-tes="OT"${C.tes === 'OT' ? ' checked' : ''}> Стар завет <b>${ot}</b></label>
-        <label><input type="radio" name="tes" data-tes="NT"${C.tes === 'NT' ? ' checked' : ''}> Нов завет <b>${nt}</b></label>
-      </div>
-      <p class="ana-stat"><b>${shown.length}</b> ${shown.length === 1 ? unit[0] : unit[1]} · <b>${counts.length}</b> ${counts.length === 1 ? 'книга' : 'книги'}</p>
-      ${shown.length ? `<div class="ana-figure">${bookSvg(null, byChapter(shown, 'up'))}</div>${chipsHtml(counts)}` : ''}
-      <div class="${kind === 'word' ? 'kwic' : 'cc-list'}" id="ccConc"></div>
-      <button class="btn more" id="ccConcMore" hidden></button>`;
-    await concList();
-  }
-
-  async function concList() {
-    const list = $('#ccConc'), more = $('#ccConcMore');
-    if (!list) return;
-    const items = state.filter == null ? state.items : state.items.filter(r => r.bi === state.filter.bi && (state.filter.c == null || r.c === state.filter.c));
-    list.innerHTML = '';
-    state.lists = {};
-    if (state.concKind === 'topic') {
-      more.onclick = () => fillWordList(list, items, more);
-      await fillWordList(list, items, more);
-    } else {
-      more.onclick = () => fillKwic(list, items, more);
-      await fillKwic(list, items, more);
-    }
-    if (!items.length) list.innerHTML = '<p class="cc-empty">Няма.</p>';
-  }
-
-  // keyword in context: a few words before and after the found word, the word itself in the middle
-  async function fillKwic(list, items, more) {
-    const st = state.lists[list.id] || (state.lists[list.id] = { shown: 0 });
-    const slice = items.slice(st.shown, st.shown + 50);
-    st.shown += slice.length;
-    more.disabled = true;
-    const rows = await Promise.all(slice.map(async loc => {
-      const b = bookAt(loc.bi);
-      const text = await getText(b.code, loc.c).catch(() => null);
-      const v = text?.v.find(x => x.n === loc.v);
-      if (!v) return '';
-      const t = verseText(v.s);
-      const toks = tokenize(t);
-      const hit = toks.map((x, i) => (loc.forms.has(x.w.toLowerCase()) ? i : -1)).filter(i => i >= 0);
-      if (!hit.length) return '';
-      const i = hit[0], a = Math.max(0, i - 8), z = Math.min(toks.length - 1, i + 11);
-      const part = (from, to) => {
-        let h = '', pos = toks[from]?.s ?? 0;
-        for (let j = from; j <= to; j++) {
-          h += esc(t.slice(pos, toks[j].s)) + (hit.includes(j) ? `<mark>${esc(toks[j].w)}</mark>` : esc(toks[j].w));
-          pos = toks[j].e;
-        }
-        return h;
-      };
-      const left = i > a ? part(a, i - 1) + esc(t.slice(toks[i - 1].e, toks[i].s)) : '';
-      const right = esc(t.slice(toks[i].e, toks[i + 1]?.s ?? toks[i].e)) + (z > i ? part(i + 1, z) : '') + (z === toks.length - 1 ? esc(t.slice(toks[z].e).replace(/\s+$/, '')) : '');
-      return `<div class="kw"><a class="kw-ref" data-go="${esc(JSON.stringify({ b: b.code, c: loc.c, v: loc.v }))}">${esc(short(loc.bi, loc.c, loc.v))}</a>` +
-        `<span class="kw-l"><span>${a > 0 ? '… ' : ''}${left}</span></span><mark class="kw-k">${esc(toks[i].w)}</mark><span class="kw-r">${right}${z < toks.length - 1 ? ' …' : ''}</span></div>`;
-    }));
-    list.insertAdjacentHTML('beforeend', rows.join(''));
-    const rest = items.length - st.shown;
-    more.hidden = rest <= 0; more.disabled = false;
-    more.textContent = `Покажи още (${rest})`;
-  }
 
   // ---------- Най-често: the most mentioned people, places, peoples and things ----------
   // data/top.json (tools/build-top.mjs): counts of the Hebrew/Greek words, chapter by chapter.
@@ -628,12 +360,11 @@ export function createAnalysis(api) {
   const lemmas = item => [...new Map(item.keys.map(k => [k[1], k])).values()];
 
   async function openTop(opts = {}) {
-    state.mode = 'top';
-    show();
-    setTabs();
+    const run = begin('top');
     const T = state.top || (state.top = { cat: '', tes: '', item: null });
     Object.assign(T, opts);
     const data = await getJSON('data/top.json');
+    if (gone(run)) return;
     const f = T.tes === 'OT' ? 'ot' : T.tes === 'NT' ? 'nt' : 'n';
     const list = data.items.filter(i => (!T.cat || i.cat === T.cat) && i[f] > 0).sort((a, b) => b[f] - a[f]).slice(0, TOPN);
     if (T.item == null || !list.some(i => i.id === T.item)) T.item = list[0]?.id ?? null;
@@ -642,8 +373,8 @@ export function createAnalysis(api) {
     body.innerHTML = `
       <section class="top">
         <div class="top-filters">
-          <div class="seg top-cat" role="radiogroup" aria-label="Вид">${cats.map(([k, t]) => `<label><input type="radio" name="tcat" data-top-cat="${k}"${T.cat === k ? ' checked' : ''}> ${esc(t)}</label>`).join('')}</div>
-          <div class="seg top-tes" role="radiogroup" aria-label="Завет">${[['', 'Цялата Библия'], ['OT', 'Стар завет'], ['NT', 'Нов завет']].map(([k, t]) => `<label><input type="radio" name="ttes" data-top-tes="${k}"${T.tes === k ? ' checked' : ''}> ${t}</label>`).join('')}</div>
+          <div class="seg subnav top-cat" role="radiogroup" aria-label="Вид">${cats.map(([k, t]) => `<label><input type="radio" name="tcat" data-top-cat="${k}"${T.cat === k ? ' checked' : ''}> ${esc(t)}</label>`).join('')}</div>
+          <div class="seg subnav minor top-tes" role="radiogroup" aria-label="Завет">${[['', 'Цялата Библия'], ['OT', 'Стар завет'], ['NT', 'Нов завет']].map(([k, t]) => `<label><input type="radio" name="ttes" data-top-tes="${k}"${T.tes === k ? ' checked' : ''}> ${t}</label>`).join('')}</div>
         </div>
         ${lead ? `<div class="top-hero"><span class="th-k">Най-често споменаван${T.cat === 'place' ? 'о място' : T.cat === 'people' ? ' народ / група' : T.cat === 'thing' ? 'о понятие' : T.cat === 'person' ? 'а личност' : 'о'}${T.tes === 'OT' ? ' в Стария завет' : T.tes === 'NT' ? ' в Новия завет' : ' в Библията'}</span>
           <button class="th-name" data-top-item="${lead.id}">${esc(lead.bg)}</button>
@@ -781,16 +512,16 @@ export function createAnalysis(api) {
   const refGo = r => esc(JSON.stringify({ b: bookAt(r >>> 16).code, c: (r >>> 8) & 255, v: r & 255 }));
 
   async function openMap(opts = {}) {
-    state.mode = 'map';
-    show();
-    setTabs();
-    const M = state.map || (state.map = { tes: '', sel: null, regions: false, view: null, sort: 'n', tab: 'routes', off: new Set(), solo: null });
+    const run = begin('map');
+    const M = state.map || (state.map = { tes: '', sel: null, regions: false, view: null, sort: 'n', tab: 'routes', off: new Set(), solo: null, hist: [] });
+    // „← Назад“ goes one step back
+    if (opts.place != null || opts.person != null || opts.route) M.hist.push({ sel: M.sel, solo: M.solo, tab: M.tab });
     if (opts.place != null) { M.sel = { k: 'place', id: opts.place }; M.solo = null; }
-    if (opts.person != null) { M.sel = { k: 'person', id: opts.person }; M.solo = null; }
+    if (opts.person != null) { M.sel = { k: 'person', id: opts.person }; M.solo = null; M.tab = 'people'; }
     if (opts.route) { M.sel = null; M.tab = 'routes'; M.solo = opts.route; }
     body.innerHTML = '<div class="loading">Зареждане на картата…</div>';
     const [P, W, PE, J] = await Promise.all([G.places(), G.world(), G.people(), G.journeys()]);
-    if (state.mode !== 'map') return;
+    if (gone(run)) return;
     state.mapPeople = PE;
     const colors = routeColors(J);
     const byId = new Map(J.journeys.map(j => [j.id, j]));
@@ -811,7 +542,7 @@ export function createAnalysis(api) {
       <section class="map">
         <div class="map-bar">
           <div class="conc-in map-search"><input id="mapQ" type="search" spellcheck="false" placeholder="Търси място – Ветил, Ефес, Ниневия, Йордан…" aria-label="Търси място" autocomplete="off"><div class="conc-sug" id="mapSug" role="listbox" hidden></div></div>
-          <div class="seg map-tes" role="radiogroup" aria-label="Завет">${[['', 'Цялата Библия'], ['OT', 'Стар завет'], ['NT', 'Нов завет']].map(([k, t]) => `<label><input type="radio" name="mtes" data-map-tes="${k}"${M.tes === k ? ' checked' : ''}> ${t}</label>`).join('')}</div>
+          <div class="seg subnav minor map-tes" role="radiogroup" aria-label="Завет">${[['', 'Цялата Библия'], ['OT', 'Стар завет'], ['NT', 'Нов завет']].map(([k, t]) => `<label><input type="radio" name="mtes" data-map-tes="${k}"${M.tes === k ? ' checked' : ''}> ${t}</label>`).join('')}</div>
           <label class="chk"><input type="checkbox" id="mapReg"${M.regions ? ' checked' : ''}> Древни области</label>
         </div>
         <div class="map-grid">
@@ -827,7 +558,7 @@ export function createAnalysis(api) {
               <g class="m-route" id="mapRoute"></g>
               <g class="m-ls" id="mapLabels"></g>
             </svg>
-            <div class="map-zoom"><button class="btn icon sm" data-mz="in" aria-label="Приближи">+</button><button class="btn icon sm" data-mz="out" aria-label="Отдалечи">−</button><button class="btn icon sm" data-mz="home" aria-label="Цялата карта">⌂</button></div>
+            ${zoomHtml('mz', ['in', 'out', 'home'], 'Цялата карта')}
             <div class="map-legend"><span><i class="lg c4"></i>сигурно / вероятно</span><span><i class="lg c2"></i>възможно / несигурно</span></div>
           </div>
           <aside class="map-info" id="mapInfo" aria-live="polite"></aside>
@@ -896,11 +627,11 @@ export function createAnalysis(api) {
     svg.addEventListener('click', e => {
       if (moved >= 4) { e.stopPropagation(); return; }
       const pl = e.target.closest('[data-place]');
-      if (pl) { M.sel = { k: 'place', id: +pl.dataset.place }; M.redraw(); return; }
+      if (pl) { M.hist.push({ sel: M.sel, solo: M.solo, tab: M.tab }); M.sel = { k: 'place', id: +pl.dataset.place }; M.redraw(); return; }
       const rt = e.target.closest('[data-route]');
-      if (rt && !isSolo()) { M.sel = null; M.solo = rt.dataset.route; M.tab = 'routes'; M.redraw(true); return; }
+      if (rt && !isSolo()) { M.hist.push({ sel: M.sel, solo: M.solo, tab: M.tab }); M.sel = null; M.solo = rt.dataset.route; M.tab = 'routes'; M.redraw(true); return; }
       const c = e.target.closest('.m-c');
-      if (c && !isSolo()) { M.sel = { k: 'country', id: +c.dataset.ci }; M.redraw(); return; }
+      if (c && !isSolo()) { M.hist.push({ sel: M.sel, solo: M.solo, tab: M.tab }); M.sel = { k: 'country', id: +c.dataset.ci }; M.redraw(); return; }
       if (M.sel && M.sel.k !== 'person') { M.sel = null; M.redraw(); }
     });
     svg.addEventListener('keydown', e => {
@@ -937,6 +668,7 @@ export function createAnalysis(api) {
       if (!b) return;
       sug.hidden = true; q.value = '';
       focusPlace(P.places[+b.dataset.placePick], V, W);
+      M.hist.push({ sel: M.sel, solo: M.solo, tab: M.tab });
       M.sel = { k: 'place', id: +b.dataset.placePick }; M.solo = null;
       M.redraw();
     };
@@ -1013,7 +745,9 @@ export function createAnalysis(api) {
     svg.querySelectorAll('.m-c').forEach((c, i) => c.classList.toggle('sel', sel?.k === 'country' && sel.id === i));
   }
 
-  const mapTabs = M => `<div class="seg mi-tabs" role="radiogroup" aria-label="Какво да се покаже">${[['routes', 'Пътувания'], ['people', 'Хора']].map(([k, t]) => `<label><input type="radio" name="mtab" data-map-tab="${k}"${M.tab === k ? ' checked' : ''}> ${t}</label>`).join('')}</div>`;
+  const mapTabs = M => `<div class="seg subnav mi-tabs" role="radiogroup" aria-label="Какво да се покаже">${[['routes', 'Пътувания'], ['people', 'Хора']].map(([k, t]) => `<label><input type="radio" name="mtab" data-map-tab="${k}"${M.tab === k ? ' checked' : ''}> ${t}</label>`).join('')}</div>`;
+  // the menu stays above whatever is chosen, so the reader sees where they are
+  const mapBack = M => mapTabs(M) + '<button class="btn mi-back" data-map-back>← Назад</button>';
   const stopList = (stops, P) => `<ol class="mi-stops">${stops.map(([p, r, note]) => `<li><button class="link" data-place-pick2="${p.i}">${esc(p.bg)}</button>${p.x == null ? ' <small>(не е известно къде)</small>' : ''} <a data-go="${refGo(r)}">${esc(refShort(r))}</a>${note ? `<small class="st-note">${esc(note)}</small>` : ''}</li>`).join('')}</ol>`;
   async function mapInfo(P, W, PE, M, J, colors) {
     const box = $('#mapInfo');
@@ -1025,7 +759,7 @@ export function createAnalysis(api) {
       const lex = p.key ? await getLex(p.key).catch(() => null) : null;
       const refs = M.tes ? p.r.filter(r => tesOf(r) === M.tes) : p.r;
       const who = (p.who || []).map(i => PE[i]).filter(Boolean);
-      box.innerHTML = `<button class="btn link mi-back" data-map-back>← Всички</button>
+      box.innerHTML = `${mapBack(M)}
         <h3 class="mi-h">${esc(p.bg)}</h3>
         ${lex ? `<p class="mi-orig"><span class="${p.key[0] === 'H' ? 'he' : 'gr'}" lang="${p.key[0] === 'H' ? 'he' : 'grc'}">${esc(lex.l)}</span> <i>${esc(lex.x || '')}</i> · <a data-strong="${esc(p.key)}">анализ на думата</a></p>` : ''}
         ${placeFacts(p, P.types, esc)}
@@ -1038,7 +772,7 @@ export function createAnalysis(api) {
     if (sel?.k === 'country') {
       const c = W.countries[sel.id];
       const list = P.places.filter(p => inCountryOf(p, c.bg) && tesOk(p)).sort((a, b) => b.r.length - a.r.length);
-      box.innerHTML = `<button class="btn link mi-back" data-map-back>← Всички</button>
+      box.innerHTML = `${mapBack(M)}
         <h3 class="mi-h">${esc(c.bg)} <small>днес</small></h3>
         <p class="mi-sub">${list.length ? `${list.length} библейски ${list.length === 1 ? 'място е' : 'места са'} днес на тази територия${M.tes ? (M.tes === 'OT' ? ' (Стар завет)' : ' (Нов завет)') : ''}:` : 'На тази територия няма отъждествени библейски места.'}</p>
         <div class="mi-list">${list.slice(0, 200).map(p => `<button class="mi-row" data-place-pick2="${p.i}"><span>${esc(p.bg)}${p.mbg || p.ms ? ` <small>днес ${esc(p.mbg || p.ms)}</small>` : ''}</span><span class="conf c${p.c}">${CONF[p.c][0]}</span><b>${p.r.length}</b></button>`).join('')}</div>`;
@@ -1047,7 +781,7 @@ export function createAnalysis(api) {
     if (sel?.k === 'person') {
       const x = PE[sel.id];
       const stops = x.stops.map(s => [P.places[s[0]], s[1]]);
-      box.innerHTML = `<button class="btn link mi-back" data-map-back>← Всички</button>
+      box.innerHTML = `${mapBack(M)}
         <h3 class="mi-h">${esc(x.bg)}${x.where ? ` <small>${esc(x.where)}</small>` : ''}</h3>
         <p class="mi-sub"><b>${x.n}</b> различни ${x.n === 1 ? 'място' : 'места'} според стиховете (Стар завет ${x.ot}, Нов завет ${x.nt}). Линията следва реда им.</p>
         ${(x.j || []).length ? `<h4>Пътувания</h4><div class="mi-who">${x.j.map(id => J.journeys.find(j => j.id === id)).map(j => `<button class="pchip" data-map-route="${j.id}"><i class="rt-sw" style="--rc:${colors.get(j.id)}"></i>${esc(j.bg)}</button>`).join('')}</div>` : ''}
@@ -1057,7 +791,7 @@ export function createAnalysis(api) {
     // one journey
     if (M.solo) {
       const j = J.journeys.find(x => x.id === M.solo);
-      box.innerHTML = `<button class="btn link mi-back" data-map-back>← Всички пътувания</button>
+      box.innerHTML = `${mapBack(M)}
         <h3 class="mi-h"><i class="rt-sw" style="--rc:${colors.get(j.id)}"></i>${esc(j.bg)}</h3>
         <p class="mi-sub">${esc(j.sub)} · от <b>${esc(P.places[j.stops[0][0]].bg)}</b> до <b>${esc(P.places[j.stops.at(-1)[0]].bg)}</b></p>
         <button class="btn sm" data-map-replay>▶ Покажи пътя отново</button>
@@ -1081,25 +815,34 @@ export function createAnalysis(api) {
     const rank = PE.map(x => ({ x, n: key ? x[key] : x.n })).filter(r => r.n > 0).sort((a, b) => b.n - a.n || a.x.bg.localeCompare(b.x.bg, 'bg')).slice(0, 40);
     box.innerHTML = mapTabs(M) + `<h3 class="mi-h">Кой е пътувал най-много</h3>
       <p class="mi-sub">Брой различни места, на които човекът е бил според стиховете (събития и „бил тук“). Натиснете име, за да видите пътя му.</p>
-      <div class="seg mi-sort" role="radiogroup" aria-label="Подреди по">${[['n', 'Цялата Библия'], ['ot', 'Стар завет'], ['nt', 'Нов завет']].map(([k, t]) => `<label><input type="radio" name="msort" data-map-sort="${k}"${(M.sort || 'n') === k ? ' checked' : ''}> ${t}</label>`).join('')}</div>
+      <div class="seg subnav minor mi-sort" role="radiogroup" aria-label="Подреди по">${[['n', 'Цялата Библия'], ['ot', 'Стар завет'], ['nt', 'Нов завет']].map(([k, t]) => `<label><input type="radio" name="msort" data-map-sort="${k}"${(M.sort || 'n') === k ? ' checked' : ''}> ${t}</label>`).join('')}</div>
       <ol class="mi-rank">${rank.map(({ x, n }) => `<li><button class="mi-row" data-map-person="${x.i}"><span>${esc(x.bg)}${x.where ? ` <small>${esc(x.where)}</small>` : ''}</span><b>${n}</b></button></li>`).join('')}</ol>`;
   }
 
-  // ---------- Предмети: measures and money today, coins and weights, drawings ----------
+  // ---------- Артефакти: measures and money today, coins and weights, drawings ----------
   async function openRealia(opts = {}) {
-    state.mode = 'realia';
-    show();
-    setTabs();
+    const run = begin('realia');
     const R = state.realia || (state.realia = { view: 'units' });
     if (opts.view) R.view = opts.view;
     R.focus = opts.id || null;
     body.innerHTML = '<div class="loading">Зареждане…</div>';
     const D = await api.realia.load();
-    const views = [['units', 'Мерки и пари'], ['coins', 'Монети, тежести и находки'], ['objects', 'Чертежи']];
-    let html = `<section class="rl"><div class="seg rl-seg" role="radiogroup" aria-label="Изглед">${views.map(([k, t]) => `<label><input type="radio" name="rlv" data-rl-view="${k}"${R.view === k ? ' checked' : ''}> ${t}</label>`).join('')}</div>`;
+    if (gone(run)) return;
+    const views = [['units', 'Мерки и пари'], ['coins', 'Монети, теглилки и находки'], ['stones', 'Скъпоценни камъни'], ['objects', 'Чертежи']];
+    let html = `<section class="rl"><div class="seg subnav rl-seg" role="radiogroup" aria-label="Изглед">${views.map(([k, t]) => `<label><input type="radio" name="rlv" data-rl-view="${k}"${R.view === k ? ' checked' : ''}> ${t}</label>`).join('')}</div>`;
     if (R.view === 'units') html += await unitsView(D);
     else if (R.view === 'coins') html += coinsView(D);
-    else html += objectsView(D);
+    else if (R.view === 'stones') html += stonesView(D);
+    else {
+      // the objects in order of time; scrolling builds the tabernacle and the temple in 3D
+      const S = await getJSON('data/story.json');
+      if (gone(run)) return;
+      body.innerHTML = html + storyHtml(S, D, { esc, refGo, refShort, tesOf, drawObject: api.drawObject }) + '</section>';
+      state.story = bindStory($('#story'), body, S);
+      if (R.focus || R.at) state.story.go(R.focus || R.at, { jump: true });
+      return;
+    }
+    if (gone(run)) return;
     body.innerHTML = html + '</section>';
     if (R.focus) {
       const el = body.querySelector(`[data-rl-anchor="${CSS.escape(R.focus)}"]`);
@@ -1154,12 +897,34 @@ export function createAnalysis(api) {
     return h;
   }
 
+  /** the precious stones: the two lists of twelve as the text gives them, then a card for every stone */
+  function stonesView(D) {
+    const byId = new Map(D.stones.map(s => [s.id, s])), ofKey = k => D.stones.find(s => s.words.some(w => w.k === k));
+    const tile = (s, name, sub, n) => `<button class="gm-tile" data-gem="${s.id}"><img src="data/img/realia/${esc(s.imgs[0].f)}" alt="" loading="lazy" decoding="async">${n ? `<i>${n}</i>` : ''}<span>${esc(name)}</span>${sub}</button>`;
+    const bp = D.objects.find(o => o.stones);
+    const heTile = x => tile(ofKey(x.k), x.bg, `<bdi class="he" lang="he" dir="rtl">${esc(x.he)}</bdi>`);
+    const grTile = (id, i) => { const s = byId.get(id), w = s.words.find(x => x.k[0] === 'G' && x.k !== 'G5191' && x.k !== 'G4664'); return tile(s, s.bg.replace(/ \(.*/, ''), `<bdi class="gr" lang="grc">${esc(w.l)}</bdi>`, i + 1); };
+    let h = `<p class="ana-note">Снимки на истински камъни. Древните имена не винаги означават камъка, който днес носи същото име – затова при всеки е казано кое е сигурно и кое не. Натиснете камък, за да стигнете до него.</p>` +
+      `<div class="gm-sets"><section class="gm-set"><h3 class="rl-h">Нагръдникът на първосвещеника</h3><p class="mi-sub">Четири реда по три, на всеки камък – име на племе (${linkNote('Изх. 28:17', esc)}–21)</p><div class="gm-breast">${bp.stones.flat().map(heTile).join('')}</div>` +
+      `<button class="btn ana-btn" data-realia="objects" data-realia-id="breastpiece">Нагръдникът в 3D</button></section>` +
+      `<section class="gm-set"><h3 class="rl-h">Основите на новия Ерусалим</h3><p class="mi-sub">Дванадесет основи, всяка с името на апостол (${linkNote('Откр. 21:14', esc)}; ${linkNote('Откр. 21:19', esc)}–20)</p><div class="gm-found">${D.foundations.map(grTile).join('')}</div></section></div>` +
+      `<h3 class="rl-h">Камък по камък</h3><div class="gm-list">`;
+    for (const s of D.stones) {
+      h += `<article class="rl-card gm-card" data-rl-anchor="${s.id}"><h4 class="rl-t">${esc(s.bg)}</h4>` +
+        `<p class="gm-words">${s.words.filter((w, i, a) => a.findIndex(x => x.l === w.l) === i).map(w => { const he = w.k[0] === 'H'; return `<button class="tchip" data-strong="${w.k}"><bdi class="${he ? 'he' : 'gr'}" lang="${he ? 'he' : 'grc'}">${esc(w.l)}</bdi> <i>${esc(w.x)}</i></button>`; }).join('')}</p>` +
+        api.realia.stoneImgs(s, esc) + `<p class="gm-note">${linkNote(s.note, esc)}</p>` +
+        (s.sure ? `<p class="gm-sure"><b>Не е сигурно:</b> ${linkNote(s.sure, esc)}</p>` : '') +
+        `<h4 class="rl-where">Къде е в Библията <small>(${s.r.length} ${s.r.length === 1 ? 'стих' : 'стиха'})</small></h4><div class="mi-refs">${s.r.map(r => `<button class="bchip" data-go="${refGo(r)}">${esc(refShort(r))}</button>`).join('')}</div></article>`;
+    }
+    return h + '</div>';
+  }
+
   function coinsView(D) {
-    const sections = [[undefined, 'Монети, тежести и мерки'], ...Object.entries(D.groups)];
+    const sections = [[undefined, 'Монети, теглилки и мерки'], ...Object.entries(D.groups)];
     // the verses under a picture: a chosen few, the rest behind „още“
     const chip = r => `<button class="bchip" data-go="${refGo(r)}">${esc(refShort(r))}</button>`;
     const refs = im => { const first = (im.k || im.r).slice(0, 14), rest = im.r.filter(r => !first.includes(r)); return `<h4 class="rl-where">Къде е в Библията <small>(${im.r.length} ${im.r.length === 1 ? 'стих' : 'стиха'})</small></h4><div class="mi-refs">${first.map(chip).join('')}</div>${rest.length ? `<details class="rl-more"><summary>още ${rest.length}</summary><div class="mi-refs">${rest.map(chip).join('')}</div></details>` : ''}`; };
-    let h = `<p class="ana-note">Снимки на истински монети, тежести и находки от библейското време (музеи и свободни снимки – Wikimedia Commons). Под всяка: какво е, къде в Библията се споменава (натиснете стиха, за да го отворите) и кой я е снимал.</p><nav class="tchips">${sections.map(([g, t]) => `<button class="tchip" data-rl-jump="${g || 'coins'}">${esc(t)}</button>`).join('')}</nav>`;
+    let h = `<p class="ana-note">Снимки на истински монети, теглилки и находки от библейското време (музеи и свободни снимки – Wikimedia Commons). Под всяка: какво е, къде в Библията се споменава (натиснете стиха, за да го отворите) и кой я е снимал.</p><nav class="tchips">${sections.map(([g, t]) => `<button class="tchip" data-rl-jump="${g || 'coins'}">${esc(t)}</button>`).join('')}</nav>`;
     for (const [g, t] of sections) {
     h += `<h3 class="rl-h" id="rlg-${g || 'coins'}">${esc(t)}</h3><div class="rl-gallery">`;
     for (const [id, im] of Object.entries(D.images).filter(([, x]) => x.g === g)) {
@@ -1172,65 +937,66 @@ export function createAnalysis(api) {
     return h;
   }
 
-  function objectsView(D) {
-    const C = 0.445;
-    let h = `<p class="ana-note">Предмети, за които Библията дава указания как да бъдат направени – начертани по мерките от текста (1 лакът ≈ 44,5 см). Това, което текстът не казва, е с пунктир. Под всеки чертеж – къде е описан и къде се споменава.</p><div class="rl-objs">`;
-    for (const o of D.objects) {
-      const build = o.build.map(([a, b]) => `<button class="bchip" data-go="${refGo(a)}">${esc(refShort(a))}${b !== a ? '–' + (b & 255) : ''}</button>`).join(' ');
-      const dims = o.dims.length ? `<table class="rl-dims">${o.dims.map(([n, c]) => `<tr><th>${esc(n)}</th><td>${fmtNum(c, 2)} ${c === 1 ? 'лакът' : 'лакътя'}</td><td>≈ ${fmtLen(c * C)}</td></tr>`).join('')}</table>` : '';
-      const ot = o.m.filter(r => tesOf(r) === 'OT').length, nt = o.m.length - ot;
-      h += `<article class="rl-obj" data-rl-anchor="${o.id}"><h3>${esc(o.bg)}</h3>` +
-        `<div class="rl-draw">${api.drawObject(o, esc)}</div>` +
-        `<p class="rl-build"><b>Указания:</b> ${build}</p>${dims}<p class="rl-onote">${linkNote(o.note, esc)}</p>` +
-        `<details class="rl-ment"${o.m.length <= 30 ? ' open' : ''}><summary>Споменава се в ${o.m.length} ${o.m.length === 1 ? 'стих' : 'стиха'}${ot && nt ? ` (Стар завет ${ot}, Нов завет ${nt})` : ''}</summary>` +
-        `<div class="mi-refs">${o.m.map(r => `<button class="bchip" data-go="${refGo(r)}">${esc(refShort(r))}</button>`).join('')}</div></details></article>`;
-    }
-    return h + `</div>`;
-  }
-
   // ---------- panel ----------
+  function endStory() { if (state.story) { state.realia.at = state.story.at(); state.story.dispose(); state.story = null; } }
   function show() {
     closePop();
+    endStory();
     panel.hidden = false; backdrop.hidden = false;
     document.body.classList.add('ana-open');
-    body.scrollTop = 0;
+  }
+  /** opens a page of the panel; what an earlier page is still loading must not land in it: check gone(run) after every wait */
+  function begin(mode, { keep = false } = {}) {
+    state.mode = mode;
+    state.filter = null;
+    show();
+    if (!keep) body.scrollTop = 0;
+    setTabs();
+    return ++state.run;
+  }
+  const gone = run => run !== state.run || panel.hidden;
+  // the verse of the reader: of the chosen word if that chapter is still open, otherwise the one on the screen
+  function readerVerse() {
+    const h = api.here(), s = state.word?.src;
+    return s && s.b === h.b && s.c === h.c ? { b: s.b, c: s.c, v: s.v } : h;
   }
   function close() {
+    endStory();
     panel.hidden = true; backdrop.hidden = true;
+    state.run++;
     document.body.classList.remove('ana-open');
     state.filter = null;
   }
   function setTabs() {
-    $('#anaTabWord').setAttribute('aria-selected', String(state.mode === 'word'));
-    $('#anaTabVerse').setAttribute('aria-selected', String(state.mode === 'verse'));
-    $('#anaTabConc').setAttribute('aria-selected', String(state.mode === 'conc'));
-    $('#anaTabTop').setAttribute('aria-selected', String(state.mode === 'top'));
-    $('#anaTabMap').setAttribute('aria-selected', String(state.mode === 'map'));
-    $('#anaTabTree').setAttribute('aria-selected', String(state.mode === 'tree'));
-    $('#anaTabRealia').setAttribute('aria-selected', String(state.mode === 'realia'));
+    for (const [id, mode] of [['Conc', 'conc'], ['Verse', 'verse'], ['Top', 'top'], ['Map', 'map'], ['Tree', 'tree'], ['Realia', 'realia']]) $('#anaTab' + id).setAttribute('aria-selected', String(state.mode === mode));
     // on a phone the tabs scroll sideways: keep the open one in view
     const bar = $('.ana-tabs'), on = $('.ana-tabs .tab[aria-selected="true"]');
     if (bar && on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft += on.getBoundingClientRect().left - bar.getBoundingClientRect().left - (bar.clientWidth - on.offsetWidth) / 2;
-    $('#anaTabWord').disabled = !state.word;
   }
 
   $('#anaClose').onclick = close;
   backdrop.onclick = close;
-  $('#anaTabWord').onclick = () => { state.filter = null; openWord(); };
-  $('#anaTabConc').onclick = () => openConc();
+  const conc = createConc({ $, esc, body, state, words: wordInfo, text: api.text, getJSON, getLex, concordance, bookAt, geometry, refLabel, byChapter, figureHtml, RAIN,
+    renderEntry, begin, gone, directHtml, noBg: NO_BG, wordNear: api.wordNear, linkStrongs: api.linkStrongs, bareStrong, lexKey, wordObj, openBg, normKey, here: readerVerse });
+  const { openWord } = conc;
+  $('#anaTabConc').onclick = () => conc.reopen();
   $('#anaTabTop').onclick = () => openTop();
   $('#anaTabMap').onclick = () => openMap();
   $('#anaTabRealia').onclick = () => openRealia();
   const tree = createTree({ $, esc, body, G, refShort: r => refShort(r), refGo: r => refGo(r) });
-  const openTree = opts => { state.mode = 'tree'; show(); setTabs(); return tree.open(opts, () => state.mode === 'tree'); };
+  const openTree = opts => { const run = begin('tree'); return tree.open(opts, () => !gone(run)); };
   $('#anaTabTree').onclick = () => openTree();
+  // „Стих“ follows the reader: another chapter there – its verse here
+  let versePlace = '';
   $('#anaTabVerse').onclick = () => {
-    state.filter = null;
-    if (!state.verse) { const s = state.word?.src || api.here(); state.verse = { b: s.b, c: s.c, v: s.v }; }
+    const at = readerVerse(), place = JSON.stringify(at);
+    if (!state.verse || place !== versePlace) state.verse = at;
+    versePlace = place;
     openVerse();
   };
   body.addEventListener('click', e => {
-    const w = e.target.closest('.cc .w');
+    if (conc.click(e)) return;
+    const w = e.target.closest('.cc .w') || (e.target.closest('.cc-text') ? api.wordNear(e.clientX, e.clientY) : null);
     if (w) { const entry = w.closest('.cc'); openBg(+entry.dataset.v, +w.dataset.t, w, entry._scope); return; }
     const ow = e.target.closest('.cc [data-w]');
     if (ow) { const entry = ow.closest('.cc'); openOrig(+entry.dataset.v, +ow.dataset.w, null, { anchor: ow, scope: entry._scope }); return; }
@@ -1239,6 +1005,15 @@ export function createAnalysis(api) {
     if (goEl) { const r = JSON.parse(goEl.dataset.go); close(); go(r.b, r.c, r.v); return; }
     const fr = e.target.closest('[data-fig-replay]');
     if (fr) { const s = fr.parentNode.querySelector('svg'); s.replaceWith(s.cloneNode(true)); return; }
+    const ra = e.target.closest('[data-realia]');
+    if (ra) { openRealia({ view: ra.dataset.realia, id: ra.dataset.realiaId }); return; }
+    const gem = e.target.closest('[data-gem]');
+    if (gem) {
+      const el = body.querySelector(`[data-rl-anchor="${CSS.escape(gem.dataset.gem)}"]`);
+      body.querySelectorAll('.rl-focus').forEach(x => x.classList.remove('rl-focus'));
+      if (el) { el.classList.add('rl-focus'); el.scrollIntoView({ block: 'start', behavior: document.documentElement.dataset.motion === 'off' ? 'auto' : 'smooth' }); }
+      return;
+    }
     const rv = e.target.closest('[data-rl-view]');
     if (rv) { openRealia({ view: rv.dataset.rlView }); return; }
     const rj = e.target.closest('[data-rl-jump]');
@@ -1251,12 +1026,12 @@ export function createAnalysis(api) {
     if (mp) { openMap({ person: +mp.dataset.mapPerson }); return; }
     const mpp = e.target.closest('[data-place-pick2]');
     if (mpp) { openMap({ place: +mpp.dataset.placePick2 }); return; }
-    if (e.target.closest('[data-map-back]')) { const M = state.map; if (M.sel) M.sel = null; else M.solo = null; M.redraw(true); return; }
+    if (e.target.closest('[data-map-back]')) { const M = state.map; Object.assign(M, M.hist.pop() || { sel: null, solo: null }); M.redraw(true); return; }
     const mr = e.target.closest('[data-map-route]');
-    if (mr) { state.map.sel = null; state.map.solo = mr.dataset.mapRoute; state.map.tab = 'routes'; state.map.redraw(true); if (innerWidth < 900) $('#mapSvg').scrollIntoView({ block: 'start' }); return; }
+    if (mr) { const M = state.map; M.hist.push({ sel: M.sel, solo: M.solo, tab: M.tab }); state.map.sel = null; state.map.solo = mr.dataset.mapRoute; state.map.tab = 'routes'; state.map.redraw(true); if (innerWidth < 900) $('#mapSvg').scrollIntoView({ block: 'start' }); return; }
     if (e.target.closest('[data-map-replay]')) { state.map.redraw(); return; }
     const mtab = e.target.closest('[data-map-tab]');
-    if (mtab) { Object.assign(state.map, { tab: mtab.dataset.mapTab, sel: null, solo: null }); state.map.redraw(true); return; }
+    if (mtab) { Object.assign(state.map, { tab: mtab.dataset.mapTab, sel: null, solo: null, hist: [] }); state.map.redraw(true); return; }
     const mrt = e.target.closest('[data-map-rt], [data-map-grp], [data-map-only], [data-map-allrt]');
     if (mrt) {
       const M = state.map, d = mrt.dataset;
@@ -1285,16 +1060,6 @@ export function createAnalysis(api) {
     if (tc) { openTop({ cat: tc.dataset.topCat, item: null }); return; }
     const tt = e.target.closest('[data-top-tes]');
     if (tt) { openTop({ tes: tt.dataset.topTes, item: null }); return; }
-    const cf = e.target.closest('[data-cform]');
-    if (cf) { const C = state.conc, f = cf.dataset.cform; C.off.has(f) ? C.off.delete(f) : C.off.add(f); concRun(); return; }
-    const ct = e.target.closest('[data-ctopic]');
-    if (ct) { openConc(null, { topic: +ct.dataset.ctopic }); return; }
-    const cq = e.target.closest('[data-cq]');
-    if (cq) { openConc(cq.dataset.cq, { exact: cq.dataset.exact === '1' }); return; }
-    const tes = e.target.closest('[data-tes]');
-    if (tes) { state.conc.tes = tes.dataset.tes; state.filter = null; concRun(); return; }
-    const pc = e.target.closest('[data-par]');
-    if (pc) { state.word.par = +pc.dataset.par; openWord(); return; }
     const st = e.target.closest('[data-strong]');
     if (st) { openWord(st.dataset.strong, null); return; }
     const chip = e.target.closest('[data-filter]');
@@ -1307,9 +1072,10 @@ export function createAnalysis(api) {
     const arc = e.target.closest('.arc, .dot, .strip');
     if (arc) {
       const bi = +arc.dataset.bi, c = arc.dataset.c ? +arc.dataset.c : null;
+      if (state.mode === 'conc') { conc.show(bi, c); return; }
       state.filter = { bi, c };
       body.querySelectorAll('.bchip').forEach(x => x.classList.toggle('on', x.dataset.filter === String(bi)));
-      renderFiltered().then(() => body.querySelector(arc.classList.contains('par') ? '#ccPar' : '.cc-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      renderFiltered().then(() => body.querySelector('.cc-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     }
   });
   body.addEventListener('keydown', e => {
@@ -1320,5 +1086,7 @@ export function createAnalysis(api) {
     }
   });
 
-  return { openWord, openVerse, openConc, openTop, openMap, openRealia, openTree, close, isOpen: () => !panel.hidden, state };
+  /** the „Анализи“ button: the word just chosen in the chapter being read, otherwise the verse on the screen */
+  const openHere = word => (word ? openWord(word.key, word) : conc.openStart());
+  return { openHere, openWord, openVerse: (b, c, v) => { versePlace = JSON.stringify(readerVerse()); return openVerse(b, c, v); }, openConc: q => conc.openText(q), openTop, openMap, openRealia, openTree, close, isOpen: () => !panel.hidden, state };
 }

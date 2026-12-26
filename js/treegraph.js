@@ -1,5 +1,6 @@
 // Родословие as a growing tree: the root stands at the bottom, every generation branches out above it.
 // It draws the same people and the same open/closed state as the list in tree.js; it holds no data of its own.
+import { zoomHtml } from './icons.js';
 const NS = 'http://www.w3.org/2000/svg';
 const ROW = 72, H = 40, GAP = 14, MIN_K = 0.008, FAR = 0.34, MAX_K = 2.2;
 const ease = t => 1 - (1 - t) ** 3;
@@ -15,14 +16,14 @@ export function createTreeGraph(host, api) {
   const motion = () => document.documentElement.dataset.motion !== 'off';
   host.innerHTML = `<div class="tg">
     <div class="tg-tools">
-      <button class="btn sm" data-tg="grow" title="Цялото дърво израства от корена до последното поколение">▶ Израсни</button>
+      <button class="btn sm" data-tg="grow" title="Цялото дърво израства от корена до последното поколение">▶ Анимация</button>
       <button class="btn sm" data-tg="fold" title="Остави само първото поколение">Свий</button>
       <button class="btn sm" data-tg="more" title="Отвори още едно поколение">+ поколение</button>
       <button class="btn sm" data-tg="less" title="Затвори последното поколение">− поколение</button>
-      <span class="tg-zoom"><button class="btn sm" data-tg="out" aria-label="Намали">−</button><button class="btn sm" data-tg="in" aria-label="Увеличи">+</button><button class="btn sm" data-tg="fit" title="Покажи цялото дърво">Цялото</button></span>
     </div>
-    <svg class="tg-svg" role="group" aria-label="Родословно дърво"><g class="tg-cam"><g class="tg-edges"></g><g class="tg-nodes"></g></g></svg></div>`;
-  const svg = host.querySelector('svg'), cam = host.querySelector('.tg-cam'), gE = host.querySelector('.tg-edges'), gN = host.querySelector('.tg-nodes');
+    <div class="tg-stage">${zoomHtml('tg', ['in', 'out', 'fit'], 'Цялото дърво')}
+    <svg class="tg-svg" role="group" aria-label="Родословно дърво"><g class="tg-cam"><g class="tg-edges"></g><g class="tg-nodes"></g></g></svg></div></div>`;
+  const svg = host.querySelector('.tg-svg'), cam = host.querySelector('.tg-cam'), gE = host.querySelector('.tg-edges'), gN = host.querySelector('.tg-nodes');
   const ctx = document.createElement('canvas').getContext('2d');
   const shown = new Map();   // person → { el, edge, x, y, s (scale), from, to, delay, gone }
   let view = { x: 0, y: 0, k: 1 }, raf = 0, timer = 0, L = null;
@@ -351,7 +352,7 @@ export function createTreeGraph(host, api) {
     const n = e.target.closest('[data-tg-node]');
     if (n && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); settle(); act(+n.dataset.tgNode, false); }
   });
-  host.querySelector('.tg-tools').addEventListener('click', e => {
+  host.querySelector('.tg').addEventListener('click', e => {
     const b = e.target.closest('[data-tg]');
     if (!b) return;
     settle();

@@ -110,7 +110,7 @@ export function createTree({ $, esc, body, G, refShort, refGo }) {
     if (opts?.graph && S.view !== 'graph') { S.listOpen = new Set(S.open); S.view = 'graph'; }
     if (opts?.graph) S.open = new Set();   // only the way to this person, not everything opened before
     body.innerHTML = `<section class="tr">
-      <p class="vs-what">Кой чие дете е: натиснете <b>+</b>, за да отворите децата, или име – за родителите, децата и възрастта. <span class="tr-age">130 г.</span> е казано в текста, <span class="tr-age est">≈ 91 г.</span> е изчислено от други числа в текста. За повечето хора Библията не дава възраст – тогава пише „не е посочено“.</p>
+      <p class="vs-what">Кой чие дете е: натиснете <b>+</b>, за да отворите децата, или име – за родителите, децата и възрастта. <span class="tr-age">105 г.</span> е казано в текста, <span class="tr-age est">≈ 91 г.</span> е изчислено от други числа в текста. За повечето хора Библията не дава възраст – тогава пише „не е посочено“.</p>
       <div class="map-bar"><div class="conc-in map-search"><input id="trQ" type="search" spellcheck="false" autocomplete="off" placeholder="Търси човек – Авраам, Рут, Давид…" aria-label="Търси човек"><div class="conc-sug" id="trSug" role="listbox" hidden></div></div></div>
       <div class="tchips" id="trStarts"></div>
       <div class="map-grid tr-grid"><div class="tr-box" ><p class="mi-sub" id="trCount"></p><div id="trTree"></div></div><aside class="map-info tr-card" id="trCard" aria-live="polite"></aside></div>

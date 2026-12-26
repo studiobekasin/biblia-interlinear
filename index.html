@@ -21,42 +21,28 @@
   <a class="skip" href="#reader">Към текста</a>
 
   <header class="bar" id="bar">
-    <button class="btn icon" id="btnNav" aria-label="Книги и глави" aria-haspopup="dialog">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM13 4h5.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H13z"/></svg>
-    </button>
-    <button class="loc" id="btnLoc" aria-haspopup="dialog">
-      <span id="locBook">…</span> <span id="locChap"></span>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>
+    <button class="btn nav-btn" id="btnNav" aria-label="Книги на Стария и Новия завет" title="Книги на Стария и Новия завет" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="pg" d="M12 6.4C9.9 4.7 6.7 4 2.6 4.3v13.9c4.1-.3 7.3.4 9.4 2.1 2.1-1.7 5.3-2.4 9.4-2.1V4.3C17.3 4 14.1 4.7 12 6.4z"/><path d="M12 6.4v13.9"/><path class="ln" d="M5.3 8c1.6 0 3 .3 4.1.8M5.3 11.1c1.6 0 3 .3 4.1.8M5.3 14.2c1.6 0 3 .3 4.1.8M18.7 8c-1.6 0-3 .3-4.1.8M18.7 11.1c-1.6 0-3 .3-4.1.8M18.7 14.2c-1.6 0-3 .3-4.1.8"/></svg><span class="t-full">Книги</span>
     </button>
     <div class="bar-spacer"></div>
-    <button class="btn icon" id="btnPrev" aria-label="Предишна глава">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+    <button class="btn toggle ana-open-btn" id="btnAna" aria-label="Анализи" title="Анализи: къде още се среща думата / стихът">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8a6.6 6.6 0 0 0-4.1 11.8c.8.7 1.2 1.4 1.3 2.4h5.6c.1-1 .5-1.7 1.3-2.4A6.6 6.6 0 0 0 12 2.8z"/><path d="M9.4 19.3h5.2M10.4 21.6h3.2M12 17v-4.6M9.9 10.4l2.1 2 2.1-2"/></svg><span class="t-full">Анализи</span>
     </button>
-    <button class="btn icon" id="btnNext" aria-label="Следваща глава">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-    </button>
-    <button class="btn toggle ana-open-btn" id="btnAna" title="Анализи: къде още се среща думата / стихът">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19c2.5-8 5.5-12 9-12s6.5 4 9 12"/><path d="M7 19c1.5-4.5 3-6.5 5-6.5s3.5 2 5 6.5"/></svg><span class="t-full">Анализи</span>
-    </button>
-    <button class="btn icon toggle" id="btnCols" aria-pressed="false" aria-label="Две колони" title="Две колони, като в печатна Библия">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6M4 9h6M4 13h6M4 17h6M14 5h6M14 9h6M14 13h6M14 17h6"/></svg>
+    <button class="btn icon toggle" id="btnCols" aria-pressed="false" aria-label="Две колони">
+      <svg class="ic-one" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="2.8" width="15" height="18.4" rx="2"/><path d="M8 7.4h8M8 10.6h8M8 13.8h8M8 17h5"/></svg>
+      <svg class="ic-two" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2.8" width="20" height="18.4" rx="2"/><path d="M12 5.8v12.4M5 7.4h4M5 10.6h4M5 13.8h4M5 17h4M15 7.4h4M15 10.6h4M15 13.8h4M15 17h4"/></svg>
     </button>
     <button class="btn toggle" id="btnIL" aria-pressed="false" title="Покажи оригинала под всеки стих">
       <span class="t-full">Интерлинеар</span><span class="t-short">א/α</span>
     </button>
     <button class="btn icon" id="btnSettings" aria-label="Настройки" aria-haspopup="dialog">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.29 5.11L10.42 2.53L13.58 2.53L13.71 5.11L15.66 5.92L17.58 4.19L19.81 6.42L18.08 8.34L18.89 10.29L21.47 10.42L21.47 13.58L18.89 13.71L18.08 15.66L19.81 17.58L17.58 19.81L15.66 18.08L13.71 18.89L13.58 21.47L10.42 21.47L10.29 18.89L8.34 18.08L6.42 19.81L4.19 17.58L5.92 15.66L5.11 13.71L2.53 13.58L2.53 10.42L5.11 10.29L5.92 8.34L4.19 6.42L6.42 4.19L8.34 5.92z"/><circle cx="12" cy="12" r="3"/></svg>
     </button>
   </header>
 
   <main id="reader" class="reader" tabindex="-1" aria-live="polite">
     <div class="loading">Зареждане…</div>
   </main>
-
-  <nav class="pager" aria-label="Навигация по глави">
-    <button class="btn" id="btnPrev2">‹ Предишна</button>
-    <button class="btn" id="btnNext2">Следваща ›</button>
-  </nav>
 
   <footer class="credits">
     <p>Текст: <cite>Библия – Верен</cite>, шесто ревизирано издание 2013, © Издателство „Верен“ (www.veren.bg). Текстът се показва непроменен, с разрешение на издателството.</p>
@@ -65,6 +51,10 @@
         <li><b>Текст:</b> <cite>Библия – Верен</cite>, 6-о ревизирано издание 2013, © Издателство „Верен“ – показва се непроменен.</li>
         <li><b>Еврейски и гръцки текст, морфология, лексикони:</b> <a href="https://github.com/STEPBible/STEPBible-Data" target="_blank" rel="noopener">STEPBible / Tyndale House, Кеймбридж</a> – TAHOT (Ленинградски кодекс по WLC), TAGNT (Nestle-Aland + Textus Receptus), TBESH, TBESG (с речника на Абът-Смит) – CC BY 4.0.</li>
         <li><b>Речник на Стронг:</b> <a href="https://github.com/openscriptures/strongs" target="_blank" rel="noopener">OpenScriptures</a> – обществено достояние.</li>
+        <li><b>Пълен гръцки речник:</b> Liddell-Scott-Jones, <cite>A Greek-English Lexicon</cite> – в обработката на <a href="https://github.com/STEPBible/STEPBible-Data" target="_blank" rel="noopener">STEPBible (TFLSJ)</a> – CC BY 4.0.</li>
+        <li><b>Пълен еврейски речник:</b> Brown-Driver-Briggs, <cite>A Hebrew and English Lexicon</cite> (1906), без съкращения – обществено достояние; <a href="https://github.com/eliranwong/unabridged-BDB-Hebrew-lexicon" target="_blank" rel="noopener">цифров текст, оформен от Eliran Wong</a>.</li>
+        <li><b>Обясненията на думите на български</b> са написани тук по тези речници и по местата в Библията, където се среща думата; където значението е спорно, това е казано.</li>
+        <li><b>Връзки към интерлинеари и речници:</b> Scripture4All – <a href="https://www.scripture4all.org/OnlineInterlinear/Greek_Index.htm" target="_blank" rel="noopener">гръцки</a> и <a href="https://www.scripture4all.org/OnlineInterlinear/Hebrew_Index.htm" target="_blank" rel="noopener">еврейски интерлинеар</a>; <a href="https://biblehub.com/" target="_blank" rel="noopener">Bible Hub</a>. Отварят се на техните страници, нищо не е копирано.</li>
         <li><b>Проверка на еврейския и гръцкия текст:</b> <a href="https://interlinearbible.com/" target="_blank" rel="noopener">Berean Interlinear Bible</a> и таблиците на <a href="https://bereanbible.com/" target="_blank" rel="noopener">Berean Bible</a> (Bible Hub) – обществено достояние от 2023 г.; сравнени дума по дума (съвпадение 98 %).</li>
         <li><b>Препратки между стихове („дъгата“ в Анализи):</b> бележките на самия Верен (и обратно – кои стихове сочат към даден стих).</li>
         <li><b>Морфологични кодове:</b> STEPBible TEHMC / TEGMC (обяснения на еврейските и гръцките граматични форми) – CC BY 4.0.</li>
@@ -72,13 +62,28 @@
         <li><b>Кой е бил къде (хора, събития):</b> <a href="https://github.com/robertrouse/theographic-bible-metadata" target="_blank" rel="noopener">Theographic Bible Metadata</a> – CC BY-SA 4.0.</li>
         <li><b>Карта (брегове, държави, езера, реки):</b> <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a> – обществено достояние.</li>
         <li><b>Мерки и пари днес:</b> общоприетите в библеистиката приблизителни стойности (напр. Anchor Bible Dictionary, „Weights and Measures“); надница: минимална заплата 620,20 € (ПМС № 243/2025) и средна брутна заплата ≈ 1444 € (НСИ, II тримесечие на 2026 г.).</li>
-        <li><b>Снимки на монети и тежести:</b> Wikimedia Commons – Национална библиотека на Франция (обществено достояние), Метрополитън музей (CC0), Египетски музей – Торино (CC0), Portable Antiquities Scheme (CC BY 2.0), Moose1983 (CC BY 4.0), Chamberi / Музей „Израел“ (CC BY-SA 3.0), Osama Shukir Muhammed Amin / Британски музей (CC BY-SA 4.0), Jack1956 (обществено достояние). Авторът е посочен под всяка снимка.</li>
-        <li><b>Чертежите</b> са начертани тук по мерките от текста; това, което текстът не казва, е с пунктир.</li>
+        <li><b>Снимки на монети и теглилки:</b> Wikimedia Commons – Национална библиотека на Франция (обществено достояние), Метрополитън музей (CC0), Египетски музей – Торино (CC0), Portable Antiquities Scheme (CC BY 2.0), Moose1983 (CC BY 4.0), Chamberi / Музей „Израел“ (CC BY-SA 3.0), Osama Shukir Muhammed Amin / Британски музей (CC BY-SA 4.0), Jack1956 (обществено достояние). Авторът е посочен под всяка снимка.</li>
+        <li><b>Снимки на скъпоценните камъни:</b> Wikimedia Commons – Claire Pearcy (CC BY-SA 4.0), Darla Sondrol (CC0), Doronenko (CC BY 3.0), James St. John (CC BY 2.0, CC BY-SA 4.0), Kluka (CC BY-SA 3.0), Метрополитън музей (CC0), Nessa Eull (CC0), Nicola Quirico (CC BY-SA 4.0), Parent Géry (обществено достояние), Philipp66 (обществено достояние), Robert M. Lavinsky (CC BY-SA 3.0), Simon Eugster (CC BY-SA 3.0), Steve Jurvetson (CC BY 2.0), W.carter (CC BY-SA 4.0), あおもりくま (CC BY-SA 4.0). Авторът е посочен под всяка снимка.</li>
+        <li><b>Чертежите и 3D моделите</b> са направени тук по мерките от текста; в чертежите това, което текстът не казва, е с пунктир, а при моделите е описано под предмета. Триизмерният образ се показва с <a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a> (лиценз MIT).</li>
         <li><b>За сверка (не са копирани):</b> scripture4all.org (интерлинеар), glosbe.com и linguee (речници), knowingthebible.net, about-jesus.org, interactivebibleatlas.xyz (карти), „Библейски конкорданс“ (изд. „Нов човек“).</li>
         <li><b>Български значения, изрази, теми, имена:</b> преведени от еврейски/гръцки направо на български (английските речници служат само за справка); съпоставката с Верен е изчислена автоматично и може на места да е неточна.</li>
       </ul>
     </details>
   </footer>
+
+  <!-- Current book and chapter, with the previous and the next one -->
+  <nav class="dock" id="dock" aria-label="Навигация по глави">
+    <button class="btn icon" id="btnPrev" aria-label="Предишна глава" title="Предишна глава">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12H5M11 5.5L4.5 12l6.5 6.5"/></svg>
+    </button>
+    <button class="loc" id="btnLoc" aria-haspopup="dialog" title="Глави на тази книга">
+      <span id="locBook">…</span> <span id="locChap"></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14l5-5 5 5"/></svg>
+    </button>
+    <button class="btn icon" id="btnNext" aria-label="Следваща глава" title="Следваща глава">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12H19M13 5.5l6.5 6.5-6.5 6.5"/></svg>
+    </button>
+  </nav>
 
   <!-- Navigator -->
   <div class="sheet-backdrop" id="navBackdrop" hidden></div>
@@ -88,7 +93,7 @@
       <button class="btn icon" data-close aria-label="Затвори"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     <form class="jump" id="jumpForm" autocomplete="off">
-      <input id="jumpInput" type="search" placeholder="Търси книга или препратка, напр. Йн. 3:16" aria-label="Книга или препратка" enterkeyhint="go">
+      <input id="jumpInput" type="search" placeholder="Книга, Йн. 3:16, дума или израз…" aria-label="Търси книга, препратка, дума или няколко думи една след друга" enterkeyhint="search" spellcheck="false">
     </form>
     <div class="tabs" role="tablist">
       <button role="tab" class="tab" id="tabOT" aria-selected="true">Стар завет</button>
@@ -96,12 +101,21 @@
     </div>
     <div class="nav-body">
       <ul class="book-grid" id="bookGrid"></ul>
+      <div class="word-sug nav-sug" id="navSug" role="listbox" aria-label="Думи в Библията" hidden></div>
       <div class="chap-wrap" id="chapWrap" hidden>
-        <button class="btn back" id="chapBack">‹ Книги</button>
-        <h3 id="chapTitle"></h3>
+        <button class="btn back" id="chapBack">‹ Всички книги</button>
         <ul class="chap-grid" id="chapGrid"></ul>
       </div>
     </div>
+  </section>
+
+  <!-- Chapters of the current book -->
+  <section class="panel chap-panel" id="chapPanel" role="dialog" aria-modal="true" aria-labelledby="chapPanelTitle" hidden>
+    <div class="panel-head">
+      <h2 id="chapPanelTitle"></h2>
+      <button class="btn icon" data-close aria-label="Затвори"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="nav-body"><ul class="chap-grid" id="chapPanelGrid"></ul></div>
   </section>
 
   <!-- Settings -->
@@ -113,12 +127,19 @@
     <div class="set-body">
       <fieldset>
         <legend>Тема</legend>
-        <div class="seg" role="radiogroup">
-          <label><input type="radio" name="theme" value="auto"> Авто</label>
-          <label><input type="radio" name="theme" value="light"> Светла</label>
-          <label><input type="radio" name="theme" value="sepia"> Сепия</label>
-          <label><input type="radio" name="theme" value="dark"> Тъмна</label>
-          <label title="Изцяло черен фон – за OLED/AMOLED екрани"><input type="radio" name="theme" value="oled"> OLED</label>
+        <div class="themes" role="radiogroup">
+          <label class="th th-auto"><input type="radio" name="theme" value="auto"><i>Аа</i>Авто</label>
+          <label class="th th-light"><input type="radio" name="theme" value="light"><i>Аа</i>Светла</label>
+          <label class="th th-sepia"><input type="radio" name="theme" value="sepia"><i>Аа</i>Сепия</label>
+          <label class="th th-dark"><input type="radio" name="theme" value="dark"><i>Аа</i>Тъмна</label>
+          <label class="th th-oled" title="Изцяло черен фон"><input type="radio" name="theme" value="oled"><i>Аа</i>Нощна</label>
+          <label class="th th-custom" title="Вие избирате цветовете – и на буквите"><input type="radio" name="theme" value="custom"><i>Аа</i>Моя</label>
+        </div>
+        <div class="my-theme" id="myTheme" hidden>
+          <p class="set-note">Изберете цвят за всичко поотделно – и за самите букви.</p>
+          <div class="mt-rows" id="mtRows"></div>
+          <p class="mt-warn" id="mtWarn" hidden></p>
+          <div class="mt-presets" id="mtPresets" aria-label="Готови съчетания"></div>
         </div>
       </fieldset>
       <fieldset>
@@ -148,7 +169,7 @@
         <label class="chk"><input type="checkbox" data-opt="added"> Подчертай думите без съответствие в оригинала</label>
         <label class="chk"><input type="checkbox" data-opt="motion"> Анимации (дъгата, пътуванията по картата)</label>
       </fieldset>
-      <p class="hint">Докоснете дума, за да видите оригиналната еврейска или гръцка дума, директния ѝ превод и буквалното ѝ значение. Със стрелките ← → се минава към съседната дума.<br><br><b>Анализи:</b> бутонът „Анализ“ в прозореца на думата показва всички места, където стои същата еврейска/гръцка дума. Докоснете номера на стих, за да видите къде другаде е споменат. Под картината – съответната дума в другия завет (Стар ↔ Нов).<br><br><b>Предмети:</b> мерките и парите (лакът, сикъл, динарий…) в днешни мерки и евро; снимки на истински монети; чертежи на ковчега, скинията, храма и др. Докоснете мярка или пари в текста – прозорецът показва колко е днес.<br><br><b>Сподели:</b> бутонът „Сподели като картинка“ прави изображение с обяснението на думата.<br><br><b>Изрази:</b> някои думи заедно значат друго, отколкото поотделно (напр. „вдигна очи“ = погледна, „пламна носът“ = разгневи се). В интерлинеара те са подчертани с точки, а прозорецът на думата показва значението на целия израз.</p>
+      <p class="hint">Докоснете дума, за да видите оригиналната еврейска или гръцка дума, директния ѝ превод и буквалното ѝ значение. Със стрелките ← → се минава към съседната дума.<br><br><b>Търсене:</b> в полето под „Книги“ пишете книга, препратка („Йн. 3:16“), дума или няколко думи. Няколко думи се търсят една след друга („Божието царство“); може и в този ред в едно изречение или където и да е в един стих.<br><br><b>Анализи:</b> бутонът „Анализ“ в прозореца на думата отваря „Конкорданс“ – всички места, където стои същата еврейска/гръцка дума, по книги, Старият и Новият завет един до друг. Докоснете номера на стих, за да видите къде другаде е споменат. Под картината – съответната дума в другия завет (Стар ↔ Нов).<br><br><b>Артефакти:</b> мерките и парите (лакът, сикъл, динарий…) в днешни мерки и евро; снимки на истински монети и скъпоценни камъни; чертежи на ковчега, скинията, храма и др. Докоснете мярка или пари в текста – прозорецът показва колко е днес.<br><br><b>Сподели:</b> бутонът „Сподели като картинка“ прави изображение с обяснението на думата.<br><br><b>Изрази:</b> някои думи заедно значат друго, отколкото поотделно (напр. „вдигна очи“ = погледна, „пламна носът“ = разгневи се). В интерлинеара те са подчертани с точки, а прозорецът на думата показва значението на целия израз.</p>
     </div>
   </section>
 
@@ -172,13 +193,12 @@
     <header class="ana-head">
       <h2 id="anaTitle">Анализи</h2>
       <div class="tabs ana-tabs" role="tablist">
-        <button role="tab" class="tab" id="anaTabWord" aria-selected="true">Дума</button>
+        <button role="tab" class="tab" id="anaTabConc" aria-selected="true">Конкорданс</button>
         <button role="tab" class="tab" id="anaTabVerse" aria-selected="false">Стих</button>
-        <button role="tab" class="tab" id="anaTabConc" aria-selected="false">Конкорданс</button>
         <button role="tab" class="tab" id="anaTabTop" aria-selected="false">Най-често</button>
         <button role="tab" class="tab" id="anaTabMap" aria-selected="false">Карта</button>
         <button role="tab" class="tab" id="anaTabTree" aria-selected="false">Родословие</button>
-        <button role="tab" class="tab" id="anaTabRealia" aria-selected="false">Предмети</button>
+        <button role="tab" class="tab" id="anaTabRealia" aria-selected="false">Артефакти</button>
       </div>
       <button class="btn icon" id="anaClose" aria-label="Затвори"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </header>

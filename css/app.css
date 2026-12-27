@@ -421,6 +421,23 @@ details.pw-more summary { cursor: pointer; color: var(--link); font-weight: 600;
 }
 .ana-head { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 20px; border-bottom: 1px solid var(--line); }
 .ana-head h2 { margin: 0; font: 600 21px var(--serif); }
+/* „Назад“: in the head of Анализи and, after a jump into the text, over the bottom bar */
+.ana-back { flex: none; gap: 6px; border: 1px solid var(--accent); color: var(--accent); font-weight: 600; font-size: 14px; margin-left: -8px; }
+.ana-back:hover { background: var(--accent-soft); } .ana-back svg { width: 19px; height: 19px; }
+.back-pill {
+  position: fixed; z-index: 22; left: 50%; bottom: calc(var(--dock-h) + 10px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; max-width: calc(100vw - 24px); background: var(--accent); color: var(--accent-ink); border-radius: 999px; box-shadow: var(--shadow); overflow: hidden;
+}
+.back-pill[hidden] { display: none; }
+.back-pill button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 6px 0 16px; border: 0; background: none; color: inherit; font: 500 14.5px var(--sans); cursor: pointer; min-width: 0; }
+.back-pill button:hover { background: color-mix(in srgb, var(--accent-ink) 14%, transparent); }
+.back-pill button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.back-pill svg { width: 19px; height: 19px; flex: none; }
+#backNo { flex: none; padding: 0 14px 0 8px; opacity: .8; } #backNo svg { width: 16px; height: 16px; }
+body:has(.back-pill:not([hidden])) .toast { bottom: calc(66px + var(--dock-h) + env(safe-area-inset-bottom)); }
+/* back on a page: nothing is drawn all over again, and what was pressed is marked */
+.ana-body.still *, .ana-body.still *::before, .ana-body.still *::after { animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
+.came { outline: 3px solid var(--sel-edge) !important; outline-offset: 2px; border-radius: 6px; }
 .ana-tabs { padding: 0; flex: 0 1 560px; margin-left: auto; }
 .ana-tabs .tab:disabled { opacity: .4; cursor: default; }
 .ana-body { overflow-y: auto; padding: 16px 22px 28px; overscroll-behavior: contain; font-family: var(--sans); }
@@ -798,6 +815,7 @@ body.ana-open { overflow: hidden; }
   .map-svg { height: 58vh; }
   .map-info { max-height: none; }
   .ana-head h2 { display: none; }
+  .ana-back { margin-left: 0; padding: 8px; } .ana-back span { display: none; }
   .ana-tabs { flex: 1 1 auto; margin-left: 0; }
   .ana-tabs { overflow-x: auto; scrollbar-width: none; }
   .ana-tabs .tab { padding: 8px 10px; font-size: 13.5px; flex: 0 0 auto; }
@@ -955,6 +973,24 @@ body.ana-open { overflow: hidden; }
   .vs-pick { flex-wrap: nowrap; } .vs-pick select { min-width: 0; padding: 6px 4px; } .vs-pick select:first-of-type { flex: 1 1 auto; } .vs-pick .btn { flex: none; padding-left: 10px; padding-right: 10px; }
 }
 
+.tr-f { font-style: normal; font-size: .82em; margin-left: 3px; color: var(--ink-3); }
+.tr-x { font-size: 12.5px; color: var(--ink-2); } .tr-x a { color: var(--link); cursor: pointer; }
+.tr-hide { display: none; }
+.tr-tools { padding: 8px 0; margin-bottom: 8px; position: sticky; top: -10px; z-index: 1; background: var(--bg); }
+/* what is what in the tree */
+.tr-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 10px; font-size: 12.5px; color: var(--ink-2); }
+.tr-legend > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.lg-line { color: var(--accent); font: 700 14px var(--serif); }
+.lg-path { width: 24px; height: 5px; border-radius: 3px; background: var(--sel-edge); }
+.lg-more { min-width: 20px; height: 20px; padding: 0 3px; border-radius: 10px; display: inline-grid; place-items: center; background: var(--accent); color: var(--accent-ink); font: 700 11px var(--sans); }
+/* every generation in its own colour, as in the growing tree */
+.tr-box ul ul { border-left-color: hsl(var(--h) 70% var(--arc-l) / .6); }
+.tr-box ul ul > .tr-n::before { border-color: hsl(var(--h) 70% var(--arc-l) / .6); }
+.tr-t:not(.none) { border-color: hsl(var(--h, 0) 75% var(--arc-l)); }
+/* the way from the root to the chosen person */
+.tr-n.path > .tr-row > .tr-t:not(.none) { background: var(--sel); color: var(--sel-ink); border-color: var(--sel-edge); font-weight: 700; }
+.tr-box ul ul > .tr-n.path::before { border-color: var(--sel-edge); border-top-width: 3px; }
+
 /* ===== Two columns, like a printed Bible ===== */
 .set-note { margin: 6px 0 0; font-size: 12.5px; color: var(--ink-3); }
 .btn.icon.toggle { padding: 8px; }
@@ -1005,7 +1041,13 @@ body.two-cols .reader { max-width: 72rem; line-height: 1.55; }
 .pw-person .link { border: 0; background: none; padding: 0; color: var(--link); font: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 .pw-person .ana-btn svg { fill: none; stroke: currentColor; }
 .tg-n { cursor: pointer; outline: none; }
-.tg-box { fill: var(--bg-2); stroke: var(--line); stroke-width: 1.5; }
+.tg-box { fill: var(--bg-2); stroke: hsl(var(--h, 0) 60% var(--arc-l) / .75); stroke-width: 1.5; }
+.tg-edge.path { stroke: var(--sel-edge); opacity: 1; stroke-width: calc((var(--w, 2px) + 1.5px) * var(--f, 1)); }
+.tg-n.path .tg-box { stroke: var(--sel-edge); stroke-width: 2.5; }
+.far .tg-n.path .tg-dot { fill: var(--sel-edge); }
+.tg-gen rect { fill: var(--bg-2); stroke: hsl(var(--h, 0) 75% var(--arc-l)); stroke-width: 1.5; }
+.tg-gen text { font: 600 11.5px var(--sans); fill: var(--ink-2); }
+.tg-gen { pointer-events: none; }
 .tg-n:hover .tg-box, .tg-n:focus-visible .tg-box { stroke: var(--accent); stroke-width: 2.5; }
 .tg-n.sel .tg-box { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2.5; }
 .tg-n text { text-anchor: middle; }
@@ -1020,6 +1062,34 @@ body.two-cols .reader { max-width: 72rem; line-height: 1.55; }
 .tg-tools { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 10px 8px; border-bottom: 1px solid var(--line); }
 .tg-tools .btn { background: var(--bg-2); border-color: var(--line); font-size: 13px; min-height: 34px; padding: 5px 10px; }
 .tg-stage { position: relative; }
+.tr-box.graph > .tr-legend { padding: 0 14px; }
+
+/* „Разшири“: the tree on the whole window, the chosen person on a card over it */
+.tr-wide { display: inline-flex; align-items: center; gap: 6px; } .tr-wide svg { width: 17px; height: 17px; }
+.ana:has(.tr.wide) { inset: 8px 0 auto; width: calc(100vw - 16px); height: calc(100dvh - 16px); max-height: none; }
+.ana:has(.tr.wide) .ana-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 10px 14px 12px; }
+.tr.wide { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tr.wide > :is(.vs-what, .top-table, .ana-note) { display: none; }
+.tr.wide .tr-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 8px; }
+.tr.wide .tr-top .map-bar { flex: 0 1 300px; margin: 0; } .tr.wide .tr-top .tchips { margin: 0; }
+.tr.wide .tr-grid { flex: 1; min-height: 0; position: relative; display: block; }
+.tr.wide .tr-box { box-sizing: border-box; height: 100%; max-height: none; }
+.tr.wide .tr-box.graph { display: flex; flex-direction: column; }
+.tr.wide .graph #trTree, .tr.wide .graph .tg, .tr.wide .graph .tg-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tr.wide .tg-svg { flex: 1; height: 0; min-height: 0; }
+.tr.wide .tr-card { position: absolute; right: 14px; bottom: 14px; width: min(340px, calc(100% - 28px)); max-height: min(62%, 560px); box-sizing: border-box; box-shadow: var(--shadow); background: var(--bg-2); }
+.tr.wide.nocard .tr-card { display: none; }
+.tr.wide .tr-hide { display: inline-flex; position: sticky; top: 0; float: right; margin: -4px -6px 0 6px; background: var(--bg-2); z-index: 1; }
+@media (max-width: 700px) {
+  .ana:has(.tr.wide) { inset: 0; width: 100%; height: 100%; }
+  .ana:has(.tr.wide) .ana-body { padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
+  .tr.wide .tr-top { gap: 6px; } .tr.wide .tr-top .map-bar { flex: 1 1 100%; }
+  .tr.wide .tr-top .tchips, .tr.wide .tr-legend { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  .tr.wide .tr-top .tchip { flex: none; } .tr.wide .tr-legend > span { flex: none; }
+  .tr.wide .tg-tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .tr.wide .tg-tools .btn { flex: none; }
+  .tr.wide:not(.nocard) .tr-box:not(.graph) { padding-bottom: 48vh; }
+  .tr.wide .tr-card { right: 8px; left: 8px; bottom: 8px; width: auto; max-height: 44%; }
+}
 
 /* „В онова време“ – expandable historical background in the word popup */
 .pw-hist + .pw-hist { margin-top: 8px; }

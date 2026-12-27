@@ -184,7 +184,7 @@ const PLACE_BG = {
   "Wildgoats’ Rocks": 'Скалите на дивите кози', 'Zemaraim': 'Цемараим', 'Mount Ephraim': 'Ефремовата планина', 'Valley of Rephaim': 'Рафаимската долина',
 };
 // people whose name in the original could not be matched automatically – checked by hand
-const PERSON_BG = { Lucius: 'Луций', Parmenas: 'Пармен', Pharaoh: 'фараонът', Manaen: 'Манаин', Nehemiah: 'Неемия', 'Pharaoh-nechoh': 'фараон Нехао', 'Chushan-rishathaim': 'Кусарсатаим', 'Daughter of Lot - Older': 'по-голямата дъщеря на Лот',
+const PERSON_BG = { joshua_893: 'Иисус (син на Йоседек)', Lucius: 'Луций', Parmenas: 'Пармен', Pharaoh: 'фараонът', Manaen: 'Манаин', Nehemiah: 'Неемия', 'Pharaoh-nechoh': 'фараон Нехао', 'Chushan-rishathaim': 'Кусарсатаим', 'Daughter of Lot - Older': 'по-голямата дъщеря на Лот',
   'Daughter of Lot - Younger': 'по-малката дъщеря на Лот', Dionysius: 'Дионисий', 'Herod Agrippa I': 'цар Ирод (Агрипа I)', Israel: 'Израил (Яков)',
   Jeshua: 'Исус (Йешуа)', Pontius: 'Понтий Пилат', Portius: 'Порций Фест', Bigthana: 'Вигтан', Elisabeth: 'Елисавета', Hamathite: 'аматеецът',
   Harbonah: 'Харвона', 'Mother of the Wife of Simon': 'тъщата на Симон', 'Mother of Zebedees children': 'майката на Зеведеевите синове',
@@ -566,7 +566,7 @@ for (const [pid, m] of visits) {
   // the record's slug often carries the usual name (peter_2745 is called "Simon" in the record)
   const names = [f.name, (f.personLookup || '').replace(/_\d+$/, ''), ...(f.alsoCalled || '').split(',')].map(s => s.trim()).filter(Boolean);
   const key = pv.length ? await findKey(pv.slice(0, 400), names, true) : null;
-  let bg = PERSON_BG[f.name] || (key && bgName(key)) || (key && pv.length ? await verenSpelling(key, pv) : null);
+  let bg = PERSON_BG[f.personLookup] || PERSON_BG[f.name] || (key && bgName(key)) || (key && pv.length ? await verenSpelling(key, pv) : null);
   if (!bg) bg = null;
   // God and the Holy Spirit take part in many events in the source data, but a "traveller" ranking is about people
   if (/^(god|holy spirit)$/i.test(f.name) || (key && /^(H3068|H0430|G2316|G4151)/.test(key))) continue;
@@ -617,7 +617,8 @@ async function namesInVerses(ids) {
   }
   return count;
 }
-const { tree, keep: treeKeep, report: treeReport } = await buildTree({ tPeople, vref, findKey, bgName, namesInVerses, distance, PERSON_BG, books, problems, numberIn });
+const { tree, keep: treeKeep, gone: treeGone, report: treeReport } = await buildTree({ tPeople, vref, findKey, bgName, namesInVerses, distance, PERSON_BG, books, problems, numberIn });
+if (process.env.TREE_DUMP) await writeFile(process.env.TREE_DUMP, JSON.stringify(treeKeep.map((k, i) => ({ i, s: k.s, key: k.key, verses: k.verses, ...tree.people[i] }))));
 
 // ---------- 3. world map (Natural Earth, simplified) ----------
 function simplify(pts, tol) {
@@ -702,7 +703,7 @@ for (const p of places) {
   else if (/(ски|ска|ско|ския|ският|ската|ското|ските|ци)$/.test(first) && p.bg === first) problems.push(`place label is an adjective/people: ${p.en} = ${p.bg}`);
 }
 // ---------- which person or place a name stands for (tools/names.mjs) ----------
-const { names, report: namesReport, conflicts } = await buildNames({ APP, lex, books, places, tree, treeKeep, tPeople, vref, bgName, problems });
+const { names, report: namesReport, conflicts } = await buildNames({ APP, lex, books, places, tree, treeKeep, tPeople: tPeople.filter(p => !treeGone.has(p.fields.personLookup)), vref, bgName, problems });
 if (process.env.NAMES_DEBUG) console.log(conflicts.join('\n'));
 if (problems.length) { console.error([...new Set(problems)].slice(0, 80).join('\n')); throw new Error(`${new Set(problems).size} problems`); }
 

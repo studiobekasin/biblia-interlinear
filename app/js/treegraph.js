@@ -1,6 +1,9 @@
 // Родословие as a growing tree: the root stands at the bottom, every generation branches out above it.
 // It draws the same people and the same open/closed state as the list in tree.js; it holds no data of its own.
 import { zoomHtml } from './icons.js';
+
+/** the colour of a generation, here and in the list: the root red, the last one violet */
+export const genHue = (depth, deep) => Math.round(depth / Math.max(1, deep) * 285);
 const NS = 'http://www.w3.org/2000/svg';
 const ROW = 72, H = 40, GAP = 14, MIN_K = 0.008, FAR = 0.34, MAX_K = 2.2;
 const ease = t => 1 - (1 - t) ** 3;
@@ -9,7 +12,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 
 /**
  * host: element to draw in
- * api: { person(i), childrenOf(i), count(i), onLine(i), state: { root, open:Set, sel }, changed() }
+ * api: { person(i), childrenOf(i), count(i), onLine(i), onPath(i), byMother(i), state: { root, open:Set, sel }, changed(), chosen(), card() }
  */
 export function createTreeGraph(host, api) {
   const { state: S } = api;
@@ -22,23 +25,24 @@ export function createTreeGraph(host, api) {
       <button class="btn sm" data-tg="less" title="Затвори последното поколение">− поколение</button>
     </div>
     <div class="tg-stage">${zoomHtml('tg', ['in', 'out', 'fit'], 'Цялото дърво')}
-    <svg class="tg-svg" role="group" aria-label="Родословно дърво"><g class="tg-cam"><g class="tg-edges"></g><g class="tg-nodes"></g></g></svg></div></div>`;
-  const svg = host.querySelector('.tg-svg'), cam = host.querySelector('.tg-cam'), gE = host.querySelector('.tg-edges'), gN = host.querySelector('.tg-nodes');
+    <svg class="tg-svg" role="group" aria-label="Родословно дърво"><g class="tg-cam"><g class="tg-edges"></g><g class="tg-nodes"></g></g><g class="tg-gens" aria-hidden="true"></g></svg></div></div>`;
+  const svg = host.querySelector('.tg-svg'), cam = host.querySelector('.tg-cam'), gE = host.querySelector('.tg-edges'), gN = host.querySelector('.tg-nodes'), gG = host.querySelector('.tg-gens');
   const ctx = document.createElement('canvas').getContext('2d');
   const shown = new Map();   // person → { el, edge, x, y, s (scale), from, to, delay, gone }
   let view = { x: 0, y: 0, k: 1 }, raf = 0, timer = 0, L = null;
 
   const alive = () => host.isConnected && svg.isConnected;
-  const ageText = p => (p.fa ? `${p.sx === 'f' ? 'баща ѝ' : 'баща му'}: ${p.fa[2] ? '≈ ' : ''}${p.fa[0]} г.` : '');
-  // second line of a box: the father's age, or the wife the reader is looking for
-  const subText = i => { const b = api.beside(i); return b ? `${b.sx === 'f' ? 'жена' : 'мъж'}: ${b.bg}` : ageText(api.person(i)); };
+  const ageText = p => (p.fa ? `${p.sx === 'f' ? 'баща ѝ' : 'баща му'} на ${p.fa[2] ? '≈ ' : ''}${p.fa[0]} г.` : '');
+  const nameOf = p => p.bg + (p.sx === 'f' ? ' ♀' : '');
+  // second line of a box: the wife the reader is looking for, or the mother where a father has children by several, and the father's age
+  const subText = i => { const b = api.beside(i); return b ? `${b.sx === 'f' ? 'жена' : 'мъж'}: ${b.bg}` : [api.byMother(i) && `от ${api.byMother(i)}`, ageText(api.person(i))].filter(Boolean).join(' · '); };
   const widths = new Map();
   function widthOf(i) {
     const sub = subText(i), id = i + sub;
     if (!widths.has(id)) {
       const p = api.person(i);
       ctx.font = '700 15px Georgia, serif';
-      const a = ctx.measureText(p.bg).width;
+      const a = ctx.measureText(nameOf(p)).width;
       ctx.font = '500 11px system-ui, sans-serif';
       widths.set(id, Math.max(58, a + 26, ctx.measureText(sub).width + 22));
     }
@@ -114,7 +118,7 @@ export function createTreeGraph(host, api) {
     for (const [k, v] of Object.entries({ x: -w / 2, y: -H / 2, width: w, height: H, rx: 13 })) box.setAttribute(k, v);
     const name = mk('text', 'tg-name ' + p.sx, el);
     name.setAttribute('y', age ? 0 : 5);
-    name.textContent = p.bg;
+    name.textContent = nameOf(p);
     if (age) { const t = mk('text', 'tg-age' + (p.fa?.[2] ? ' est' : ''), el); t.setAttribute('y', 14); t.textContent = age; }
     if (n) {
       const b = mk('g', 'tg-t', el);
@@ -131,12 +135,16 @@ export function createTreeGraph(host, api) {
   function paint(i, o) {
     const p = api.person(i), n = api.childrenOf(i).length, open = n > 0 && S.open.has(i);
     // rainbow by generation: the root red, the last generation violet
-    const hue = Math.round(L.get(i).depth / Math.max(1, L.deep) * 285), when = (L.get(i).depth / Math.max(1, L.deep) * Math.min(5, 0.8 + L.deep * 0.12)).toFixed(2) + 's';
+    const hue = genHue(L.get(i).depth, L.deep), when = (L.get(i).depth / Math.max(1, L.deep) * Math.min(5, 0.8 + L.deep * 0.12)).toFixed(2) + 's';
     for (const e of [o.el, o.edge]) if (e) { e.style.setProperty('--h', hue); e.style.setProperty('--d', when); }
     o.el.classList.toggle('sel', S.sel === i || !!api.beside(i));
     o.el.classList.toggle('line', api.onLine(i));
     o.el.classList.toggle('open', open);
+    o.el.classList.toggle('path', api.onPath(i));
     o.edge?.classList.toggle('line', api.onLine(i));
+    const way = !!o.edge && api.onPath(i) && api.onPath(L.get(i).up);
+    o.edge?.classList.toggle('path', way);
+    if (way) gE.append(o.edge);   // over the other branches
     if (n) { o.el.setAttribute('aria-expanded', String(open)); o.el.querySelector('.tg-t text').textContent = open ? '−' : '+' + n; }
     o.el.setAttribute('aria-label', p.bg + (n ? `, ${n} ${n === 1 ? 'дете' : 'деца'}` : ''));
   }
@@ -157,10 +165,37 @@ export function createTreeGraph(host, api) {
     cam.setAttribute('transform', `translate(${view.x.toFixed(1)} ${view.y.toFixed(1)}) scale(${view.k.toFixed(4)})`);
     svg.classList.toggle('far', view.k < FAR);
     cam.style.setProperty('--f', Math.max(1, 0.42 / view.k).toFixed(2));   // lines and dots stay visible from afar
+    drawGens();
   };
 
+  // the generations are named at the left edge, each in its own colour, and move with the picture
+  const GEN = ['', 'деца', 'внуци', 'правнуци'];
+  let gens = '';
+  function drawGens() {
+    const on = L && !fan && view.k >= FAR, id = on ? `${S.root} ${L.deep}` : '';
+    if (id !== gens) {
+      gens = id; gG.replaceChildren();
+      if (on) for (let d = 1; d <= L.deep; d++) {
+        const g = mk('g', 'tg-gen', gG), text = GEN[d] || `${d}. поколение`, t = mk('text', '', g);
+        g.style.setProperty('--h', genHue(d, L.deep));
+        ctx.font = '600 11.5px system-ui, sans-serif';
+        const w = ctx.measureText(text).width + 16, r = mk('rect', '', g);
+        for (const [k, v] of Object.entries({ x: 6, y: -11, width: w, height: 22, rx: 11 })) r.setAttribute(k, v);
+        g.prepend(r);
+        t.setAttribute('x', 14); t.setAttribute('y', 4); t.textContent = text;
+      }
+    }
+    if (on) [...gG.children].forEach((g, n) => g.setAttribute('transform', `translate(0 ${(view.y - (n + 1) * ROW * view.k).toFixed(1)})`));
+  }
+
   // ---------- camera ----------
-  const size = () => { const r = svg.getBoundingClientRect(); return { w: r.width || 600, h: r.height || 420 }; };
+  // the part of the picture that can be seen: in the wide view the card of the chosen person lies over a part of it
+  function size() {
+    const r = svg.getBoundingClientRect(), c = api.card();
+    let w = r.width || 600, h = r.height || 420;
+    if (c && c.width > r.width * .6) h = Math.max(140, Math.min(h, c.top - r.top)); else if (c) w = Math.max(240, Math.min(w, c.left - r.left));
+    return { w, h };
+  }
   function boxOf(ids) {
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const i of ids) { const p = L.get(i); if (!p) continue; const w = widthOf(i) / 2; x0 = Math.min(x0, p.x - w); x1 = Math.max(x1, p.x + w); y0 = Math.min(y0, p.y - H / 2 - 16); y1 = Math.max(y1, p.y + H / 2); }
@@ -229,7 +264,7 @@ export function createTreeGraph(host, api) {
     }
     for (const o of shown.values()) o.fresh = false;
     let next = { ...view };
-    if (how === 'fit') next = fit([...L.keys()], 0.5);
+    if (how === 'fit') { next = fit([...L.keys()], 0.5); if (next.k <= 0.5) next = fit([...L.keys()], 0.75); }   // cannot be seen whole: then at least readable
     else if (how === 'focus') next = focusOn(L.has(S.sel) ? S.sel : L.has(S.at) ? S.at : S.root);
     else if (how?.keep != null && old) {
       const p = L.get(how.keep);
@@ -263,7 +298,7 @@ export function createTreeGraph(host, api) {
 
   // ---------- growing ----------
   // the whole tree at once, from the root to the last generation, drawn line after line like the arcs of „Дума“
-  function grow() {
+  function grow(still = false) {
     settle();
     cancelAnimationFrame(raf);
     for (const o of shown.values()) { o.el.remove(); o.edge?.remove(); }
@@ -284,7 +319,7 @@ export function createTreeGraph(host, api) {
     view = fit([...L.keys()]);
     setCam();
     api.changed();
-    if (!motion()) return;
+    if (still === true || !motion()) return;
     svg.classList.add('growing');
     timer = setTimeout(settle, Math.min(5, 0.8 + L.deep * 0.12) * 1000 + 900);
   }
@@ -336,6 +371,7 @@ export function createTreeGraph(host, api) {
   function toggle(i) { S.open.has(i) ? S.open.delete(i) : S.open.add(i); }
   function act(i, onToggle) {
     const has = api.childrenOf(i).length > 0, was = S.sel;
+    api.chosen();
     // from afar a tap brings the person near; it opens and closes only what can be read
     if (fan || view.k < FAR) { S.sel = i; api.changed(); render('focus'); return; }
     if (has && (onToggle || !S.open.has(i) || was === i)) toggle(i);
@@ -362,5 +398,10 @@ export function createTreeGraph(host, api) {
     ({ grow, fold: () => { S.open.clear(); S.open.add(S.root); api.changed(); render('fit'); }, more: () => generation(1), less: () => generation(-1), in: () => moveTo(zoomAt(1.35, w / 2, h / 2)), out: () => moveTo(zoomAt(1 / 1.35, w / 2, h / 2)), fit: () => { if (!fan) L = layout(); moveTo(fit([...L.keys()])); } })[b.dataset.tg]();
   });
 
-  return { render, grow, settle, destroy() { settle(); cancelAnimationFrame(raf); } };
+  /** where the picture stands, and back to it */
+  const camera = () => ({ ...view, fan });
+  function show(c) { if (c?.fan) grow(true); else { cancelAnimationFrame(raf); for (const o of shown.values()) if (o.to) { Object.assign(o, o.to, { to: null }); } for (const [i, o] of shown) put(i, o); } if (c) { view = { x: c.x, y: c.y, k: c.k }; setCam(); } }
+  /** the picture got wider or narrower */
+  function refit() { settle(); if (fan) { view = fit([...L.keys()]); setCam(); } else render('fit'); }
+  return { render, grow, settle, camera, show, refit, destroy() { settle(); cancelAnimationFrame(raf); } };
 }

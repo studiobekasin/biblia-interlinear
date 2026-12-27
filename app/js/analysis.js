@@ -513,9 +513,7 @@ export function createAnalysis(api) {
 
   async function openMap(opts = {}) {
     const run = begin('map');
-    const M = state.map || (state.map = { tes: '', sel: null, regions: false, view: null, sort: 'n', tab: 'routes', off: new Set(), solo: null, hist: [] });
-    // „← Назад“ goes one step back
-    if (opts.place != null || opts.person != null || opts.route) M.hist.push({ sel: M.sel, solo: M.solo, tab: M.tab });
+    const M = state.map || (state.map = { tes: '', sel: null, regions: false, view: null, sort: 'n', tab: 'routes', off: new Set(), solo: null });
     if (opts.place != null) { M.sel = { k: 'place', id: opts.place }; M.solo = null; }
     if (opts.person != null) { M.sel = { k: 'person', id: opts.person }; M.solo = null; M.tab = 'people'; }
     if (opts.route) { M.sel = null; M.tab = 'routes'; M.solo = opts.route; }
@@ -574,7 +572,7 @@ export function createAnalysis(api) {
       svg.classList.toggle('solo', solo);
     };
     const fitRoutes = () => { const b = bounds(shown()); if (b) fitBox(b, V, isSolo() ? 18 : 25, 62); };
-    M.redraw = fit => { drawRoutes(); if (fit) fitRoutes(); apply(); mapInfo(P, W, PE, M, J, colors); };
+    M.redraw = fit => { drawRoutes(); if (fit) fitRoutes(); apply(); return mapInfo(P, W, PE, M, J, colors); };
     const apply = () => {
       svg.setAttribute('viewBox', `${V.x} ${V.y} ${V.w} ${V.h}`);
       svg.style.setProperty('--px', V.w / (svg.getBoundingClientRect().width || 800));
@@ -627,11 +625,11 @@ export function createAnalysis(api) {
     svg.addEventListener('click', e => {
       if (moved >= 4) { e.stopPropagation(); return; }
       const pl = e.target.closest('[data-place]');
-      if (pl) { M.hist.push({ sel: M.sel, solo: M.solo, tab: M.tab }); M.sel = { k: 'place', id: +pl.dataset.place }; M.redraw(); return; }
+      if (pl) { step(); M.sel = { k: 'place', id: +pl.dataset.place }; M.redraw(); return; }
       const rt = e.target.closest('[data-route]');
-      if (rt && !isSolo()) { M.hist.push({ sel: M.sel, solo: M.solo, tab: M.tab }); M.sel = null; M.solo = rt.dataset.route; M.tab = 'routes'; M.redraw(true); return; }
+      if (rt && !isSolo()) { step(); M.sel = null; M.solo = rt.dataset.route; M.tab = 'routes'; M.redraw(true); return; }
       const c = e.target.closest('.m-c');
-      if (c && !isSolo()) { M.hist.push({ sel: M.sel, solo: M.solo, tab: M.tab }); M.sel = { k: 'country', id: +c.dataset.ci }; M.redraw(); return; }
+      if (c && !isSolo()) { step(); M.sel = { k: 'country', id: +c.dataset.ci }; M.redraw(); return; }
       if (M.sel && M.sel.k !== 'person') { M.sel = null; M.redraw(); }
     });
     svg.addEventListener('keydown', e => {
@@ -667,14 +665,15 @@ export function createAnalysis(api) {
       const b = e.target.closest('[data-place-pick]');
       if (!b) return;
       sug.hidden = true; q.value = '';
+      step();
       focusPlace(P.places[+b.dataset.placePick], V, W);
-      M.hist.push({ sel: M.sel, solo: M.solo, tab: M.tab });
       M.sel = { k: 'place', id: +b.dataset.placePick }; M.solo = null;
       M.redraw();
     };
     state.mapApply = apply;
+    if (opts.still) return M.redraw();                                     // back to this map: as it was left
     if (M.sel?.k === 'place') focusPlace(P.places[M.sel.id], V, W);
-    M.redraw(isSolo() || opts.route !== undefined || opts.fit);
+    return M.redraw(isSolo() || opts.route !== undefined || opts.fit);
   }
 
   function fitView(W, lon0, lon1, lat0, lat1) {
@@ -747,7 +746,7 @@ export function createAnalysis(api) {
 
   const mapTabs = M => `<div class="seg subnav mi-tabs" role="radiogroup" aria-label="Какво да се покаже">${[['routes', 'Пътувания'], ['people', 'Хора']].map(([k, t]) => `<label><input type="radio" name="mtab" data-map-tab="${k}"${M.tab === k ? ' checked' : ''}> ${t}</label>`).join('')}</div>`;
   // the menu stays above whatever is chosen, so the reader sees where they are
-  const mapBack = M => mapTabs(M) + '<button class="btn mi-back" data-map-back>← Назад</button>';
+  const mapBack = M => mapTabs(M) + `<button class="btn mi-back" data-map-back>← ${api.trail.before()?.mode === 'map' ? 'Назад' : 'Цялата карта'}</button>`;
   const stopList = (stops, P) => `<ol class="mi-stops">${stops.map(([p, r, note]) => `<li><button class="link" data-place-pick2="${p.i}">${esc(p.bg)}</button>${p.x == null ? ' <small>(не е известно къде)</small>' : ''} <a data-go="${refGo(r)}">${esc(refShort(r))}</a>${note ? `<small class="st-note">${esc(note)}</small>` : ''}</li>`).join('')}</ol>`;
   async function mapInfo(P, W, PE, M, J, colors) {
     const box = $('#mapInfo');
@@ -820,6 +819,7 @@ export function createAnalysis(api) {
   }
 
   // ---------- Артефакти: measures and money today, coins and weights, drawings ----------
+  const RL_VIEWS = [['units', 'Мерки и пари'], ['coins', 'Монети, теглилки и находки'], ['stones', 'Скъпоценни камъни'], ['objects', 'Чертежи']];
   async function openRealia(opts = {}) {
     const run = begin('realia');
     const R = state.realia || (state.realia = { view: 'units' });
@@ -828,8 +828,7 @@ export function createAnalysis(api) {
     body.innerHTML = '<div class="loading">Зареждане…</div>';
     const D = await api.realia.load();
     if (gone(run)) return;
-    const views = [['units', 'Мерки и пари'], ['coins', 'Монети, теглилки и находки'], ['stones', 'Скъпоценни камъни'], ['objects', 'Чертежи']];
-    let html = `<section class="rl"><div class="seg subnav rl-seg" role="radiogroup" aria-label="Изглед">${views.map(([k, t]) => `<label><input type="radio" name="rlv" data-rl-view="${k}"${R.view === k ? ' checked' : ''}> ${t}</label>`).join('')}</div>`;
+    let html = `<section class="rl"><div class="seg subnav rl-seg" role="radiogroup" aria-label="Изглед">${RL_VIEWS.map(([k, t]) => `<label><input type="radio" name="rlv" data-rl-view="${k}"${R.view === k ? ' checked' : ''}> ${t}</label>`).join('')}</div>`;
     if (R.view === 'units') html += await unitsView(D);
     else if (R.view === 'coins') html += coinsView(D);
     else if (R.view === 'stones') html += stonesView(D);
@@ -950,6 +949,7 @@ export function createAnalysis(api) {
     state.mode = mode;
     state.filter = null;
     show();
+    body.classList.remove('still');
     if (!keep) body.scrollTop = 0;
     setTabs();
     return ++state.run;
@@ -960,7 +960,8 @@ export function createAnalysis(api) {
     const h = api.here(), s = state.word?.src;
     return s && s.b === h.b && s.c === h.c ? { b: s.b, c: s.c, v: s.v } : h;
   }
-  function close() {
+  /** only takes the panel off the screen; for the reader closing it is a step back (trail.js) */
+  function hide() {
     endStory();
     panel.hidden = true; backdrop.hidden = true;
     state.run++;
@@ -974,25 +975,79 @@ export function createAnalysis(api) {
     if (bar && on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft += on.getBoundingClientRect().left - bar.getBoundingClientRect().left - (bar.clientWidth - on.offsetWidth) / 2;
   }
 
-  $('#anaClose').onclick = close;
-  backdrop.onclick = close;
+  // ---------- „Назад“ (trail.js) ----------
+  /** opens another page as a step from which „Назад“ returns here */
+  const jump = open => { api.trail.leave(); const p = open(); api.trail.enter(); return p; };
+  const step = () => jump(() => {});                         // the same page, but something else chosen in it
+  const pageTitle = () => ({
+    conc: () => { const w = body.querySelector('.al-orig')?.textContent; return conc.state.kind === 'text' ? `„${conc.state.q}“` : conc.state.kind === 'func' ? 'Служебни думи' : conc.state.kind === 'topic' ? 'Теми' : `Конкорданс${w ? ` – ${w}` : ''}`; },
+    verse: () => { const v = state.verse; return v ? `Стих ${short(geometry().books.findIndex(b => b.code === v.b), v.c, v.v)}` : 'Стих'; },
+    top: () => 'Най-често', map: () => 'Карта', tree: () => tree.title(), realia: () => RL_VIEWS.find(v => v[0] === state.realia?.view)?.[1] || 'Артефакти',
+  })[state.mode]();
+  // a page whose lists are still loading is built again; so are the map, the tree and the 3D story, from what was chosen in them
+  const whole = () => !body.querySelector('.loading, #wordStart:empty') && body.childElementCount > 0 && !(state.mode === 'verse' && ['ccOut', 'ccIn', 'ccNear'].some(id => $('#' + id)?.childElementCount === 0));
+  /** the page as it is now, before another one takes its place */
+  function snapshot() {
+    const M = state.map, s = { kind: 'ana', mode: state.mode, title: pageTitle(), y: body.scrollTop, nodes: null, mark: state.clicked, conc: conc.keep(), versePlace };
+    if (s.mode === 'map' && M) s.map = { sel: M.sel, solo: M.solo, tab: M.tab, tes: M.tes, sort: M.sort, regions: M.regions, off: new Set(M.off), view: M.view && { ...M.view }, info: $('#mapInfo')?.scrollTop || 0 };
+    if (s.mode === 'tree') s.tree = tree.keep();
+    const live = !!state.story || s.mode === 'map' || s.mode === 'tree';
+    endStory();
+    s.state = { word: state.word && { ...state.word }, verse: state.verse, filter: state.filter, out: state.out, inc: state.inc, near: state.near, lists: Object.fromEntries(Object.entries(state.lists).map(([k, l]) => [k, { ...l }])), top: state.top && { ...state.top }, realia: state.realia && { ...state.realia } };
+    if (!live && whole()) { s.nodes = [...body.childNodes]; s.side = [...body.querySelectorAll('.hm-wrap')].map(x => [x, x.scrollLeft]); body.replaceChildren(); }
+    return s;
+  }
+  /** back to such a page: the same content, opened and scrolled as it was left */
+  async function restore(s) {
+    Object.assign(state, s.state);
+    conc.take(s.conc);
+    versePlace = s.versePlace;
+    if (s.map) { const { info, ...m } = s.map; state.map = Object.assign(state.map || {}, m); }
+    if (s.nodes) {
+      begin(s.mode, { keep: true });
+      state.filter = s.state.filter;
+      body.classList.add('still');                           // no drawing of the arcs again
+      body.replaceChildren(...s.nodes);
+      // the radio button that led away was already pressed
+      for (const r of body.querySelectorAll('input[data-rl-view]')) r.checked = r.dataset.rlView === state.realia.view;
+      for (const r of body.querySelectorAll('input[data-cc-page]')) r.checked = r.dataset.ccPage === conc.state.page;
+      s.side.forEach(([x, left]) => { x.scrollLeft = left; });
+    } else {
+      const open = { conc: () => conc.reopen(), verse: () => openVerse(), top: () => openTop(), map: () => openMap({ still: true }), tree: () => openTree({ keep: s.tree }), realia: () => openRealia() }[s.mode], p = open(), run = state.run;
+      await p;
+      if (gone(run)) return;
+      if (s.map && $('#mapInfo')) $('#mapInfo').scrollTop = s.map.info;
+    }
+    body.scrollTop = s.y;
+    conc.wake();
+    if (s.mark?.isConnected) {                               // what was pressed, so that the eye finds the place
+      s.mark.classList.add('came');
+      s.mark.focus?.({ preventScroll: true });
+      setTimeout(() => s.mark.classList.remove('came'), 2600);
+    }
+  }
+
+  // what was pressed last: „Назад“ marks it. Before the handlers, which may already take the page away
+  panel.addEventListener('click', e => { state.clicked = body.contains(e.target) ? e.target.closest('button, a, [data-go], [data-strong], .w') : null; }, true);
+  $('#anaClose').onclick = () => api.trail.toReader();
+  backdrop.onclick = () => api.trail.toReader();
+  $('#anaBack').onclick = () => api.trail.back();
   const conc = createConc({ $, esc, body, state, words: wordInfo, text: api.text, getJSON, getLex, concordance, bookAt, geometry, refLabel, byChapter, figureHtml, RAIN,
-    renderEntry, begin, gone, directHtml, noBg: NO_BG, wordNear: api.wordNear, linkStrongs: api.linkStrongs, bareStrong, lexKey, wordObj, openBg, normKey, here: readerVerse });
+    renderEntry, begin, gone, directHtml, noBg: NO_BG, wordNear: api.wordNear, linkStrongs: api.linkStrongs, bareStrong, lexKey, wordObj, openBg, normKey, here: readerVerse, jump });
   const { openWord } = conc;
-  $('#anaTabConc').onclick = () => conc.reopen();
-  $('#anaTabTop').onclick = () => openTop();
-  $('#anaTabMap').onclick = () => openMap();
-  $('#anaTabRealia').onclick = () => openRealia();
-  const tree = createTree({ $, esc, body, G, refShort: r => refShort(r), refGo: r => refGo(r) });
+  const tab = (mode, open) => (state.mode === mode ? open() : jump(open));
+  $('#anaTabConc').onclick = () => tab('conc', () => conc.reopen());
+  $('#anaTabTop').onclick = () => tab('top', () => openTop());
+  $('#anaTabMap').onclick = () => tab('map', () => openMap());
+  $('#anaTabRealia').onclick = () => tab('realia', () => openRealia());
+  const tree = createTree({ $, esc, body, G, refShort: r => refShort(r), refGo: r => refGo(r), step });
   const openTree = opts => { const run = begin('tree'); return tree.open(opts, () => !gone(run)); };
-  $('#anaTabTree').onclick = () => openTree();
+  $('#anaTabTree').onclick = () => tab('tree', () => openTree());
   // „Стих“ follows the reader: another chapter there – its verse here
   let versePlace = '';
   $('#anaTabVerse').onclick = () => {
     const at = readerVerse(), place = JSON.stringify(at);
-    if (!state.verse || place !== versePlace) state.verse = at;
-    versePlace = place;
-    openVerse();
+    tab('verse', () => { if (!state.verse || place !== versePlace) state.verse = at; versePlace = place; return openVerse(); });
   };
   body.addEventListener('click', e => {
     if (conc.click(e)) return;
@@ -1002,11 +1057,11 @@ export function createAnalysis(api) {
     if (ow) { const entry = ow.closest('.cc'); openOrig(+entry.dataset.v, +ow.dataset.w, null, { anchor: ow, scope: entry._scope }); return; }
     const goEl = e.target.closest('[data-go]');
     if (tree.click(e)) return;
-    if (goEl) { const r = JSON.parse(goEl.dataset.go); close(); go(r.b, r.c, r.v); return; }
+    if (goEl) { const r = JSON.parse(goEl.dataset.go); go(r.b, r.c, r.v); return; }
     const fr = e.target.closest('[data-fig-replay]');
-    if (fr) { const s = fr.parentNode.querySelector('svg'); s.replaceWith(s.cloneNode(true)); return; }
+    if (fr) { body.classList.remove('still'); const s = fr.parentNode.querySelector('svg'); s.replaceWith(s.cloneNode(true)); return; }
     const ra = e.target.closest('[data-realia]');
-    if (ra) { openRealia({ view: ra.dataset.realia, id: ra.dataset.realiaId }); return; }
+    if (ra) { jump(() => openRealia({ view: ra.dataset.realia, id: ra.dataset.realiaId })); return; }
     const gem = e.target.closest('[data-gem]');
     if (gem) {
       const el = body.querySelector(`[data-rl-anchor="${CSS.escape(gem.dataset.gem)}"]`);
@@ -1015,23 +1070,23 @@ export function createAnalysis(api) {
       return;
     }
     const rv = e.target.closest('[data-rl-view]');
-    if (rv) { openRealia({ view: rv.dataset.rlView }); return; }
+    if (rv) { jump(() => openRealia({ view: rv.dataset.rlView })); return; }
     const rj = e.target.closest('[data-rl-jump]');
     if (rj) { $('#rlg-' + rj.dataset.rlJump)?.scrollIntoView({ block: 'start' }); return; }
     const rc = e.target.closest('[data-rl-view-coins]');
-    if (rc) { openRealia({ view: 'coins', id: rc.dataset.rlViewCoins }); return; }
+    if (rc) { jump(() => openRealia({ view: 'coins', id: rc.dataset.rlViewCoins })); return; }
     const ru = e.target.closest('[data-rl-unit]');
-    if (ru) { openRealia({ view: 'units', id: ru.dataset.rlUnit }); return; }
+    if (ru) { jump(() => openRealia({ view: 'units', id: ru.dataset.rlUnit })); return; }
     const mp = e.target.closest('[data-map-person]');
-    if (mp) { openMap({ person: +mp.dataset.mapPerson }); return; }
+    if (mp) { jump(() => openMap({ person: +mp.dataset.mapPerson })); return; }
     const mpp = e.target.closest('[data-place-pick2]');
-    if (mpp) { openMap({ place: +mpp.dataset.placePick2 }); return; }
-    if (e.target.closest('[data-map-back]')) { const M = state.map; Object.assign(M, M.hist.pop() || { sel: null, solo: null }); M.redraw(true); return; }
+    if (mpp) { jump(() => openMap({ place: +mpp.dataset.placePick2 })); return; }
+    if (e.target.closest('[data-map-back]')) { if (api.trail.before()?.mode === 'map') api.trail.back(); else { step(); Object.assign(state.map, { sel: null, solo: null }); state.map.redraw(true); } return; }
     const mr = e.target.closest('[data-map-route]');
-    if (mr) { const M = state.map; M.hist.push({ sel: M.sel, solo: M.solo, tab: M.tab }); state.map.sel = null; state.map.solo = mr.dataset.mapRoute; state.map.tab = 'routes'; state.map.redraw(true); if (innerWidth < 900) $('#mapSvg').scrollIntoView({ block: 'start' }); return; }
+    if (mr) { step(); state.map.sel = null; state.map.solo = mr.dataset.mapRoute; state.map.tab = 'routes'; state.map.redraw(true); if (innerWidth < 900) $('#mapSvg').scrollIntoView({ block: 'start' }); return; }
     if (e.target.closest('[data-map-replay]')) { state.map.redraw(); return; }
     const mtab = e.target.closest('[data-map-tab]');
-    if (mtab) { Object.assign(state.map, { tab: mtab.dataset.mapTab, sel: null, solo: null, hist: [] }); state.map.redraw(true); return; }
+    if (mtab) { Object.assign(state.map, { tab: mtab.dataset.mapTab, sel: null, solo: null }); state.map.redraw(true); return; }
     const mrt = e.target.closest('[data-map-rt], [data-map-grp], [data-map-only], [data-map-allrt]');
     if (mrt) {
       const M = state.map, d = mrt.dataset;
@@ -1061,7 +1116,7 @@ export function createAnalysis(api) {
     const tt = e.target.closest('[data-top-tes]');
     if (tt) { openTop({ tes: tt.dataset.topTes, item: null }); return; }
     const st = e.target.closest('[data-strong]');
-    if (st) { openWord(st.dataset.strong, null); return; }
+    if (st) { jump(() => openWord(st.dataset.strong, null)); return; }
     const chip = e.target.closest('[data-filter]');
     if (chip) {
       body.querySelectorAll('.bchip').forEach(x => x.classList.toggle('on', x === chip));
@@ -1088,5 +1143,7 @@ export function createAnalysis(api) {
 
   /** the „Анализи“ button: the word just chosen in the chapter being read, otherwise the verse on the screen */
   const openHere = word => (word ? openWord(word.key, word) : conc.openStart());
-  return { openHere, openWord, openVerse: (b, c, v) => { versePlace = JSON.stringify(readerVerse()); return openVerse(b, c, v); }, openConc: q => conc.openText(q), openTop, openMap, openRealia, openTree, close, isOpen: () => !panel.hidden, state };
+  // from the outside every one of them is a step
+  const steps = Object.fromEntries(Object.entries({ openHere, openWord, openVerse: (b, c, v) => { versePlace = JSON.stringify(readerVerse()); return openVerse(b, c, v); }, openConc: q => conc.openText(q), openTop, openMap, openRealia, openTree }).map(([name, open]) => [name, (...a) => jump(() => open(...a))]));
+  return { ...steps, snapshot, restore, hide, close: () => api.trail.toReader(), isOpen: () => !panel.hidden, state };
 }

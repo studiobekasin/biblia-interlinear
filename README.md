@@ -78,7 +78,7 @@ The **literal meaning** is in Bulgarian. No open Hebrew/Greek→Bulgarian lexico
 
 - `tools/geo-fixes.mjs`: corrections to the open place data – ancient regions and the countries they cover today (Macedonia is the Roman province centred on northern Greece, not today's state), wrong points.
 - `tools/journeys.mjs`: the journeys, stop by stop. A „was here“ from Theographic is dropped when the verse does not support it.
-- `tools/tree.mjs`: ages at birth (stated, or counted from other numbers and shown with ≈), corrected parents, names. `TREE_DEBUG=1 npm run geo` lists doubtful names.
+- `tools/tree.mjs`: ages at birth (stated, or counted from other numbers and shown with ≈), corrected parents, mothers, wives and names, people added or merged where the text requires it. Checked against the verses in Veren and compared with STEPBible TIPNR. `TREE_DEBUG=1 npm run geo` lists doubtful names.
 - `tools/realia-data.mjs`: measures, finds and the verses they belong to.
 - `tools/story-data.mjs`: the 3D story. `npm run story` checks that every Hebrew word stands in the verses given for it. The models are in `app/js/models3d.js` (one unit = one cubit).
 - `tools/word-articles-gr.mjs`, `tools/word-articles-he.mjs`: the explanations in Bulgarian. `npm run articles` checks that every cited verse has the word.
@@ -95,7 +95,8 @@ The **literal meaning** is in Bulgarian. No open Hebrew/Greek→Bulgarian lexico
 - three.js r170 (`app/vendor/three/`): MIT licence.
 - Berean Interlinear Bible (interlinearbible.com/bib.pdf) and Berean Bible tables (bereanbible.com): used only to cross-check the original words; the Berean text is public domain since 2023 (the 2016 PDF says “All Rights Reserved”, so nothing is copied from it).
 - Bible places, identification and confidence: OpenBible.info Bible Geocoding, CC BY 4.0. https://www.openbible.info/geo/
-- People, events, who was where: Theographic Bible Metadata (Robert Rouse), CC BY-SA 4.0. https://github.com/robertrouse/theographic-bible-metadata — `app/data/geo/people.json` is derived from it and is shared under the same licence.
+- People, events, who was where: Theographic Bible Metadata (Robert Rouse), CC BY-SA 4.0. https://github.com/robertrouse/theographic-bible-metadata — `app/data/geo/people.json` and `app/data/geo/tree.json` are derived from it and are shared under the same licence.
+- Family tree, comparison of parents and names: TIPNR (Translators Individualised Proper Names with all References), STEPBible.org / Tyndale House, CC BY 4.0.
 - Map shapes: Natural Earth, public domain. https://www.naturalearthdata.com/
 - Cross-references: the notes of Veren itself.
 - Consulted only, nothing copied: scripture4all.org (interlinear), glosbe.com and linguee (dictionaries), knowingthebible.net/bible-maps, about-jesus.org, interactivebibleatlas.xyz (maps), „Библейски конкорданс“ (изд. „Нов човек“).

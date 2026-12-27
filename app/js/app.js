@@ -2,6 +2,7 @@
 import { tokenize, verseText } from './tokenize.js';
 import { linkifyRefs, parseJump, matchBooks, bookFromAbbr } from './refs.js';
 import { createAnalysis } from './analysis.js';
+import { createTrail } from './trail.js';
 import { createGeo, placeFacts, CONF } from './geo.js';
 import { createRealia } from './realia.js';
 import { createHistory } from './history.js';
@@ -283,19 +284,28 @@ function rerenderIL() {
 }
 
 // ---------------------------------------------------------------- navigation
-async function go(b, c, v = null, push = true) {
+let asked = 0;
+/** link: the reader followed a reference and may want to come straight back */
+async function go(b, c, v = null, push = true, link = false) {
   const book = bookBy[b];
   if (!book) return;
   c = Math.max(1, Math.min(book.chapters, c || 1));
   closePop();
-  if (typeof analysis !== 'undefined' && analysis.isOpen()) analysis.close();
+  const hash = `#/${b}/${c}${v != null ? '/' + v : ''}`, out = analysis.isOpen(), run = ++asked;
+  const moves = push && (out || link || location.hash !== hash);
+  if (moves) trail.leave();
+  if (out) analysis.hide();
+  if (moves) trail.enter(hash, out || link);
   const reader = $('#reader');
   if (cur.b !== b || cur.c !== c || !cur.text) {
     reader.innerHTML = '<div class="loading">Зареждане…</div>';
     try {
       const [text, il] = await Promise.all([getText(b, c), getIL(b, c).catch(() => null)]);
+      if (run !== asked) return;                             // another chapter was asked for in the meantime
       Object.assign(cur, { b, c, text, il });
     } catch (e) {
+      if (run !== asked) return;
+      cur.text = null;
       reader.innerHTML = `<div class="error">Неуспешно зареждане (${esc(e.message)}).<br>Проверете връзката и опитайте пак.</div>`;
       return;
     }
@@ -308,8 +318,6 @@ async function go(b, c, v = null, push = true) {
   $('#locBook').textContent = book.name;
   $('#locChap').textContent = book.chapters > 1 ? c : '';
   document.title = `${book.name} ${c} · Интерактивна интерлинейна Библия`;
-  const hash = `#/${b}/${c}${v != null ? '/' + v : ''}`;
-  if (push && location.hash !== hash) history.pushState(null, '', hash);
   localStorage.setItem('veren-il:loc', JSON.stringify({ b, c }));
   const [pb, pc] = neighbour(-1), [nb, nc] = neighbour(1);
   $('#btnPrev').disabled = !pb;
@@ -332,6 +340,34 @@ function neighbour(dir) {
   return n ? [n.code, 1] : [null, 0];
 }
 const step = dir => { const [b, c] = neighbour(dir); if (b) go(b, c); };
+
+// ---------------------------------------------------------------- „Назад“ (trail.js)
+/** the place in the reader: the verse at the top of the screen and how high it stands */
+function readerPlace() {
+  const bar = $('#bar').offsetHeight, el = $$('#reader .verse').find(x => x.getBoundingClientRect().bottom > bar + 8), v = el?.dataset.v;
+  return { kind: 'read', title: `${bookBy[cur.b]?.name || ''} ${cur.c}${v > 0 ? ':' + v : ''}`, b: cur.b, c: cur.c, v, dy: el?.getBoundingClientRect().top, y: scrollY, target: $('.verse.target')?.dataset.v };
+}
+async function readerBack(p) {
+  closePop();
+  if (cur.b !== p.b || cur.c !== p.c || !cur.text) await go(p.b, p.c, null, false); else { asked++; analysis.hide(); }
+  if (cur.b !== p.b || cur.c !== p.c) return;
+  $$('.verse.target').forEach(x => x.classList.remove('target'));
+  if (p.target != null) document.getElementById('v' + p.target)?.classList.add('target');
+  const el = p.v != null && document.getElementById('v' + p.v);
+  window.scrollTo({ top: p.y > 0 && el ? scrollY + el.getBoundingClientRect().top - p.dy : p.y, behavior: 'instant' });
+}
+const trail = createTrail({
+  snapshot: () => (analysis.isOpen() ? analysis.snapshot() : readerPlace()),
+  restore: p => (p.kind === 'read' ? readerBack(p) : analysis.restore(p)),
+  byAddress: () => { const h = fromHash(); if (h) return go(h.b, h.c, h.v, false); if (analysis.isOpen()) analysis.hide(); },
+  changed: back => {
+    const ana = analysis.isOpen(), text = back?.title || '';
+    $('#anaBack').hidden = !back;
+    $('#anaBack').title = $('#backGo').title = `Назад: ${text}`;
+    $('#backTo').textContent = text;
+    $('#backPill').hidden = !back || ana;
+  },
+});
 
 function fromHash() {
   const m = /^#\/([1-3A-Z][A-Za-z0-9]{2})\/(\d+)(?:\/(\d+))?/.exec(location.hash);
@@ -916,7 +952,7 @@ function bind() {
     const vnum = e.target.closest('.vn');
     if (vnum) { analysis.openVerse(cur.b, cur.c, +vnum.closest('.verse').dataset.v); return; }
     const rl = e.target.closest('.ref-link');
-    if (rl && rl.dataset.ref) { const r = JSON.parse(rl.dataset.ref); go(r.b, r.c, r.vs?.[0] ?? null); }
+    if (rl && rl.dataset.ref) { const r = JSON.parse(rl.dataset.ref); go(r.b, r.c, r.vs?.[0] ?? null, true, true); }
   });
   $('#reader').addEventListener('keydown', e => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -961,7 +997,7 @@ function bind() {
     const cq = e.target.closest('#pop [data-conc]');
     if (cq) { closePop(); analysis.openConc(cq.dataset.conc); return; }
     const g = e.target.closest('[data-go]');
-    if (g) { const r = JSON.parse(g.dataset.go); go(r.b, r.c, r.v); return; }
+    if (g) { const r = JSON.parse(g.dataset.go); go(r.b, r.c, r.v, true, true); return; }
     const act = e.target.closest('[data-act="il"]');
     if (act) { $('#btnIL').click(); closePop(); }
   });
@@ -997,7 +1033,8 @@ function bind() {
     rz = setTimeout(() => { if (innerWidth !== rw || (twoCols() && innerHeight !== rh)) { rw = innerWidth; rh = innerHeight; relayout(); } }, 150);
   });
   window.addEventListener('scroll', () => { if (!pop.hidden && !isSheet()) position(); }, { passive: true });
-  window.addEventListener('popstate', () => { const h = fromHash(); if (h) go(h.b, h.c, h.v, false); });
+  $('#backGo').onclick = () => trail.back();
+  $('#backNo').onclick = () => trail.forget();
 }
 
 // ---------------------------------------------------------------- Анализи
@@ -1007,7 +1044,7 @@ const history_ = createHistory(getJSON);
 const text = createSearch(getJSON);
 const words = createWords(getJSON, () => books, esc, text);
 const analysis = createAnalysis({
-  geo, realia, drawObject, words, text, wordNear,
+  geo, realia, drawObject, words, text, wordNear, trail,
   NO_BG, $, esc, getJSON, getText, getIL, getLex, wordObj, stripCant, cleanTr, cleanEn, bareStrong, lexKey,
   renderTextWithWords, verseText, openBg, openOrig, closePop, go, directHtml, linkStrongs, tokenize,
   books: () => books,
@@ -1031,7 +1068,7 @@ async function start() {
   const wantMenu = /^#\/(menu|книги)/i.test(decodeURIComponent(location.hash));
   const start = h || (last && bookBy[last.b] ? last : { b: 'Gen', c: 1 });
   await go(start.b, start.c, start.v ?? null, false);
-  history.replaceState(null, '', `#/${cur.b}/${cur.c}${start.v != null ? '/' + start.v : ''}`);
+  trail.init(`#/${cur.b}/${cur.c}${start.v != null ? '/' + start.v : ''}`);
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
   if (wantMenu) openPanel('#navPanel');

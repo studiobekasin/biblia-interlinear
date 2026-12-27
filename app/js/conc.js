@@ -15,7 +15,7 @@ import { splitWords, MAX_WORDS } from './search.js';
 /** x: the shared parts of analysis.js – see createAnalysis */
 export function createConc(x) {
   const { $, esc, body, state, words, text, getJSON, getLex, concordance, bookAt, geometry, refLabel, byChapter, figureHtml, RAIN,
-    renderEntry, begin, gone, directHtml, noBg, linkStrongs, bareStrong, lexKey, wordObj, openBg, normKey, wordNear, here } = x;
+    renderEntry, begin, gone, directHtml, noBg, linkStrongs, bareStrong, lexKey, wordObj, openBg, normKey, wordNear, here, jump } = x;
   const isHe = k => k[0] === 'H';
   const orig = (k, l) => `<span class="${isHe(k) ? 'he' : 'gr'}" lang="${isHe(k) ? 'he' : 'grc'}">${esc(l)}</span>`;
   const goLink = r => `<a class="ref-link" data-go="${esc(JSON.stringify({ b: bookAt(r.bi).code, c: r.c, v: r.v }))}">${esc(refLabel(r.bi, r.c, r.v))}</a>`;
@@ -24,7 +24,7 @@ export function createConc(x) {
   // ---------- parts every page has
   const PAGES = [['word', 'Дума'], ['topics', 'Теми'], ['func', 'Служебни думи']];
   const subnav = on => `<div class="seg subnav" role="radiogroup" aria-label="Конкорданс">${PAGES.map(([k, t]) => `<label><input type="radio" name="ccp" data-cc-page="${k}"${k === on ? ' checked' : ''}> ${t}</label>`).join('')}</div>`;
-  const bindForm = () => words.bindForm($, { open: k => openWord(k, null), places: q => openText(q) });
+  const bindForm = () => words.bindForm($, { open: k => jump(() => openWord(k, null)), places: q => jump(() => openText(q)) });
 
   /** the verse the reader came from: any other word of it can be chosen */
   async function verseStrip(at, wi, text, key = null) {
@@ -289,8 +289,8 @@ export function createConc(x) {
   function click(e) {
     const hit = q => e.target.closest(q);
     let t;
-    if ((t = hit('.cc-src .w, .cc-src [data-w]') || (hit('.cc-src .cc-text') ? wordNear(e.clientX, e.clientY) : null))) { const k = keyBehind(t); if (k) openWord(k.key, k.src); else if (t.dataset.t != null) { const cc = t.closest('.cc'); openBg(+cc.dataset.v, +t.dataset.t, t, cc._scope); } return true; }
-    if ((t = hit('[data-word-pick]'))) { openWord(t.dataset.wordPick, null); return true; }
+    if ((t = hit('.cc-src .w, .cc-src [data-w]') || (hit('.cc-src .cc-text') ? wordNear(e.clientX, e.clientY) : null))) { const k = keyBehind(t); if (k) jump(() => openWord(k.key, k.src)); else if (t.dataset.t != null) { const cc = t.closest('.cc'); openBg(+cc.dataset.v, +t.dataset.t, t, cc._scope); } return true; }
+    if ((t = hit('[data-word-pick]'))) { jump(() => openWord(t.dataset.wordPick, null)); return true; }
     if ((t = hit('[data-bk-more]'))) { t.disabled = true; fill(t.closest('.bk')); return true; }
     if ((t = hit('[data-cx-all]'))) {
       const open = t.textContent.startsWith('Отвори');
@@ -299,14 +299,17 @@ export function createConc(x) {
       return true;
     }
     if ((t = hit('[data-cx-side]'))) { setSide(t.dataset.cxSide); return true; }
-    if ((t = hit('[data-cc-page]'))) { const p = t.dataset.ccPage; if (p === 'topics') openTopics(); else if (p === 'func') openFunc(); else openWord(); return true; }
+    if ((t = hit('[data-cc-page]'))) { const p = t.dataset.ccPage; jump(() => (p === 'topics' ? openTopics() : p === 'func' ? openFunc() : openWord())); return true; }
     if ((t = hit('[data-cc-how]'))) { C.how = t.dataset.ccHow; runText(); return true; }
     if ((t = hit('[data-cc-exact]'))) { openText(C.q, { exact: t.dataset.ccExact === '1' }); return true; }
     if ((t = hit('[data-cform]'))) { const f = t.dataset.cform; if (!C.off.delete(f)) C.off.add(f); if (C.kind === 'topic') openTopics(C.topic); else runText(); return true; }
-    if ((t = hit('[data-ctopic]'))) { openTopics(+t.dataset.ctopic); return true; }
-    if ((t = hit('[data-cq]'))) { openText(t.dataset.cq, { exact: true, page: 'func' }); return true; }
+    if ((t = hit('[data-ctopic]'))) { jump(() => openTopics(+t.dataset.ctopic)); return true; }
+    if ((t = hit('[data-cq]'))) { jump(() => openText(t.dataset.cq, { exact: true, page: 'func' })); return true; }
     if ((t = hit('[data-par]'))) { state.word.par = +t.dataset.par; openWord(); return true; }
     return false;
   }
-  return { openWord, openStart, openText, openTopics, reopen, show, click, state: C };
+  /** for „Назад“: what this page has to remember, and the books that wait to be filled when it is there again */
+  const keep = () => ({ ...C, off: C.off && new Set(C.off) }), take = s => Object.assign(C, s);
+  const wake = () => { if (body.querySelector('.bk[open]:not([data-n])')) pump(); };
+  return { openWord, openStart, openText, openTopics, reopen, show, click, keep, take, wake, state: C };
 }
